@@ -1,0 +1,29 @@
+# Rust build output
+/target/
+/target-*/
+
+# Local distribution artifacts (release assets are attached to GitHub Releases)
+/dist/
+
+# Local diagnostics
+/testdata/
+/testdata-*/
+/clippy.txt
+/run.out
+/run.err
+/check.log
+/test.log
+/build.log
+
+# Local test captures; the documentation screenshots in the repository root are tracked
+/screenshot-desktop.png
+/screenshot-app*.png
+/screenshot-fullscreen*.png
+/screenshot-final-dashboard*.png
+/screenshot-inspector.png
+/screenshot-tuning*.png
+/screenshot-activity*.png
+/screenshot-clicktest.png
+/screenshot-printwindow*.png
+/screenshot-dashboard*.png
+/screenshot-ui2.png
