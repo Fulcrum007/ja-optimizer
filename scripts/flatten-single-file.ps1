@@ -7,7 +7,8 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $source = Join-Path $root 'src'
 $modules = @(
     'win', 'model', 'config', 'system', 'laptop', 'appearance', 'input',
-    'appcompat', 'tweaks', 'legacy', 'forensics', 'engine', 'tray', 'app'
+    'appcompat', 'system_tweaks_data', 'system_tweaks', 'debloat_apps_data',
+    'debloat_apps', 'tweaks', 'legacy', 'forensics', 'engine', 'tray', 'app'
 )
 
 $mainPath = Join-Path $source 'main.rs'
@@ -52,7 +53,8 @@ The maintainable sources are the modules under src/. Here all modules are
 inlined at the bottom of src/main.rs as mod blocks:
 
     mod win, model, config, system, laptop, appearance, input,
-    appcompat, tweaks, legacy, forensics, engine, tray, app
+    appcompat, system_tweaks_data, system_tweaks, debloat_apps_data,
+    debloat_apps, tweaks, legacy, forensics, engine, tray, app
 
 It is the same crate and the same executable, not a separate program.
 It compiles with:

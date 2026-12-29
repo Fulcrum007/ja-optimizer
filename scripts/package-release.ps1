@@ -33,6 +33,7 @@ try {
     Copy-Item -LiteralPath $exe -Destination (Join-Path $folder 'ja-optimizer.exe') -Force
     Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $folder -Force
     Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $folder -Force
+    Copy-Item -LiteralPath (Join-Path $root 'THIRD_PARTY_NOTICES.md') -Destination $folder -Force
     $assetFolder = Join-Path $folder 'assets'
     New-Item -ItemType Directory -Force -Path $assetFolder | Out-Null
     foreach ($asset in @('ja-optimizer-256.png', 'ja-optimizer-1024.png', 'ja-optimizer.ico')) {
@@ -83,7 +84,7 @@ try {
     foreach ($item in @(
         '.gitignore', '.github', 'src', 'scripts', 'assets', 'build.rs',
         'Cargo.toml', 'Cargo.lock', 'README.md', 'LICENSE',
-        'CONTRIBUTING.md', 'SECURITY.md',
+        'CONTRIBUTING.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md',
         'screenshot-ui.png', 'screenshot-gaming.png', 'screenshot-laptop.png',
         'screenshot-recovery.png', 'screenshot-diagnosis.png',
         'screenshot-responsiveness.png', 'screenshot-small.png'

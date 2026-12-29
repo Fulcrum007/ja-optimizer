@@ -42,6 +42,7 @@ affected by the older standalone "J.A. Performance Suite" tool.
 - [Autostart](#autostart)
 - [Safety model](#safety-model)
 - [Feature overview](#feature-overview)
+- [System Tweaks & Debloat Apps](#system-tweaks--debloat-apps)
 - [Legacy Recovery](#legacy-recovery)
 - [Architecture](#architecture)
 - [Testing and verification](#testing-and-verification)
@@ -86,6 +87,11 @@ contract:
   AC stability power profile and a read-only crash-evidence scanner.
 - **Explicit opt-ins only.** Gaming tweaks and the legacy benchmark subset are never
   enabled by Auto-Pilot. Both require administrator rights and expose a restore path.
+- **Win11Debloat-class controls.** 96 manual System Tweaks cover telemetry/privacy,
+  AI/Copilot/Recall, Explorer, Start Menu/Search, taskbar, Windows Update, browsers,
+  appearance and multitasking, with exact pre-change registry snapshots.
+- **Debloat Apps.** Searchable catalogue of 150 removable Appx apps with SAFE/OPTIONAL
+  guidance and current-user/all-user removal.
 - **No network code, no kernel driver, no background service.**
 
 ## Download
@@ -218,11 +224,15 @@ addition to conservative reverse defaults for writes made outside this app. BCD 
 values use conservative defaults because they are not copied into the app's registry
 snapshot.
 
-**Not performed by this app:** service disabling, event-log wiping, telemetry-process
+**Not performed by Auto-Pilot:** service disabling, event-log wiping, telemetry-process
 killing, Defender exclusions, temp/recycle-bin "optimisation", forced MSI-X/message
-limits, blanket device affinity hacks, or automatic reboots. The legacy recovery page
-can restore old writes, and the explicit legacy benchmark subset can write a documented
-set of registry/BCD values; neither is part of Auto-Pilot.
+limits, blanket device affinity hacks, or automatic reboots. The manual **System
+Tweaks** page adds Win11Debloat-style privacy, AI, telemetry, Explorer, taskbar and
+Windows Update policy toggles; every registry value it changes is snapshotted first.
+**Debloat Apps** removes only Appx packages you explicitly select and is not
+snapshot-restored. The legacy recovery page can restore old writes, and the explicit
+legacy benchmark subset can write a documented set of registry/BCD values; none of
+these is part of Auto-Pilot.
 
 ## Feature overview
 
@@ -285,6 +295,42 @@ HKCU-only visual and input preferences with exact restore:
   `Control Panel\Mouse` acceleration values and applying them through
   `SystemParametersInfo`.
 
+### System Tweaks & Debloat Apps
+
+The **System Tweaks** page brings the Win11Debloat feature set into the native UI:
+
+- **Privacy & Ads:** telemetry/tracking/ads, Defender sample submission, location
+  services, Find My Device, lockscreen tips, Start/Explorer suggestions, 365 ads.
+- **AI:** Copilot, Recall, AI service auto-start, Paint/Notepad/Edge/Chrome AI features.
+- **System:** notifications, classic context menu, background Store apps, Storage
+  Sense, startup delay, Fast Startup, lock screen, BitLocker auto-encryption, Modern
+  Standby networking.
+- **Browsers:** Edge ads/suggestions/AI/startup background, Chrome AI, Brave bloat.
+- **Windows Update:** update ASAP, auto-reboot, driver updates, Delivery Optimization,
+  device/manufacturer app auto-install.
+- **Personalization:** Start Menu, Search, Taskbar alignment/search/widgets/End Task/
+  Last Active Click/combine/multi-monitor, File Explorer locations/extensions/hidden
+  files/Home/Gallery/OneDrive, dark mode, animations, transparency, desktop spotlight.
+- **Keyboard, Mouse & Multitasking:** raw mouse input, Sticky Keys shortcut, Num Lock
+  at startup, window snapping, Snap Assist/Layouts and Alt+Tab tab counts.
+- **Gaming & Other:** Game DVR, Game Bar integration, Settings home/ads and more.
+
+Each of the **96 supported Windows tweaks** is filtered by Windows build, shows its
+Win11Debloat description on hover, and is explicitly applied or reverted. Selected
+tweaks can be applied in one batch, detected from current registry state, reverted
+individually or all at once. Original values are recorded before the first write;
+"Revert All" restores the exact pre-change registry state. Some changes need Explorer
+or Windows restart and some write HKLM/HKU values that require elevation.
+
+The **Debloat Apps** page provides a searchable catalogue of **150 removable
+Microsoft/third-party Appx apps** with SAFE/OPTIONAL guidance, current-user or
+all-user removal, and recommended presets. Removal is a separate destructive action;
+removed packages can be reinstalled from Microsoft Store.
+
+The System Tweaks and Debloat Apps catalogues are derived from
+[Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT, Raphire). See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the license notice.
+
 ### Legacy Recovery
 
 See [Legacy Recovery](#legacy-recovery).
@@ -317,8 +363,12 @@ deleted temp files and removed restore points cannot be reconstructed; the page 
 | `src/main.rs` | Entry point, single-instance mutex, elevated relaunch, viewport |
 | `src/app.rs` | egui pages, diagnostics, process/rule UI, explanations |
 | `src/appcompat.rs` | Per-app GPU preference and fullscreen-optimization snapshots/restore |
+| `src/debloat_apps.rs` | Appx removal through Windows PowerShell Appx cmdlets |
+| `src/debloat_apps_data.rs` | Generated Win11Debloat app catalogue |
 | `src/engine.rs` | Resident decision loop, focus/timer/power/background/rules, Laptop Guard |
 | `src/input.rs` | Pointer acceleration snapshot, apply and restore |
+| `src/system_tweaks.rs` | Registry snapshot/apply/revert engine for System Tweaks |
+| `src/system_tweaks_data.rs` | Generated Win11Debloat registry feature catalogue |
 | `src/laptop.rs` | Acer Nitro V detection, crash-event scan, snapshotted AC power profile |
 | `src/appearance.rs` | HKCU reduced-motion snapshot, apply and exact restore |
 | `src/tweaks.rs` | Opt-in HKLM scheduler/MMCSS, HAGS and NIC snapshots and restore |
@@ -378,6 +428,13 @@ Laptop Guard refusal path on non-Nitro hardware.
 - **Crash evidence is evidence:** scanning cannot repair failing hardware, RAM, firmware
   or a buggy GPU driver.
 - **No FPS claims:** the UI reports measured state and policy, not invented frame gains.
+- **System Tweaks are manual:** they are not part of Auto-Pilot. Some options change
+  Windows behavior (for example disabling updates, AI features, notifications or
+  built-in browser features) and many need a sign-out/restart or Explorer restart.
+  Windows may display "managed by your organization" for policy values.
+- **Debloat Apps are not restored by Revert:** only registry tweaks have exact
+  snapshots. Keep a Microsoft Store account or Windows installation media available
+  if you remove optional apps.
 
 ## Contributing and security
 

@@ -1,6 +1,7 @@
 //! The egui interface. Every control maps to a real Win32 operation or a
 //! persisted setting; there are no decorative switches.
 
+use std::collections::{HashMap, HashSet};
 use std::process::Command;
 use std::sync::{mpsc::Receiver, Arc};
 use std::time::{Duration, Instant};
@@ -15,10 +16,12 @@ use egui::{
 use crate::appcompat::{self, GpuPreference};
 use crate::appearance;
 use crate::config;
+use crate::debloat_apps;
 use crate::engine::{Command as EngineCommand, EngineHandle};
 use crate::forensics::PolicyAdvice;
 use crate::model::*;
 use crate::system;
+use crate::system_tweaks;
 use crate::tray::{self, Tray, TrayAction};
 use crate::win;
 
@@ -44,6 +47,8 @@ enum Tab {
     Laptop,
     Diagnosis,
     Responsiveness,
+    SystemTweaks,
+    Apps,
     Gaming,
     Recovery,
     Processes,
@@ -118,6 +123,13 @@ pub struct App {
     log_filter: LogFilter,
     show_about: bool,
     icon_texture: Option<egui::TextureHandle>,
+    tweak_selection: HashSet<String>,
+    tweak_status: HashMap<String, bool>,
+    tweak_status_at: Instant,
+    tweak_search: String,
+    app_selection: HashSet<String>,
+    app_search: String,
+    app_all_users: bool,
     rule_draft: Option<RuleDraft>,
     rule_error: Option<String>,
     toast: Option<Toast>,
@@ -139,6 +151,7 @@ impl App {
         start_hidden: bool,
     ) -> Self {
         let cfg = engine.config();
+        let tweak_selection: HashSet<String> = cfg.system_tweaks_applied.iter().cloned().collect();
         let (hardware, laptop_detected) = {
             let snapshot = engine.snapshot();
             (snapshot.hardware.clone(), snapshot.laptop.is_nitro_v)
@@ -174,6 +187,13 @@ impl App {
             log_filter: LogFilter::All,
             show_about: false,
             icon_texture: None,
+            tweak_selection,
+            tweak_status: HashMap::new(),
+            tweak_status_at: Instant::now() - Duration::from_secs(10),
+            tweak_search: String::new(),
+            app_selection: HashSet::new(),
+            app_search: String::new(),
+            app_all_users: false,
             rule_draft: None,
             rule_error: None,
             toast: None,
@@ -417,6 +437,8 @@ impl eframe::App for App {
                 Tab::Laptop => self.page_laptop(ui, &data),
                 Tab::Diagnosis => self.page_diagnosis(ui, &data),
                 Tab::Responsiveness => self.page_responsiveness(ui, &data),
+                Tab::SystemTweaks => self.page_system_tweaks(ui, &data),
+                Tab::Apps => self.page_debloat_apps(ui, &data),
                 Tab::Gaming => self.page_gaming(ui, &data),
                 Tab::Recovery => self.page_recovery(ui, &data),
                 Tab::Processes => self.page_processes(ui, &data),
@@ -510,6 +532,14 @@ impl App {
                         ui.add_space(12.0);
                         ui.label(RichText::new("OPTIMIZE").color(DIM).size(11.0).strong());
                         ui.add_space(4.0);
+                        if nav_button(ui, "❖", "System Tweaks", Tab::SystemTweaks, self.tab)
+                            .clicked()
+                        {
+                            self.tab = Tab::SystemTweaks;
+                        }
+                        if nav_button(ui, "▦", "Debloat Apps", Tab::Apps, self.tab).clicked() {
+                            self.tab = Tab::Apps;
+                        }
                         if nav_button(ui, "⚡", "Gaming Tweaks", Tab::Gaming, self.tab).clicked() {
                             self.tab = Tab::Gaming;
                         }
@@ -4085,6 +4115,366 @@ impl App {
         self.rule_draft = Some(draft);
     }
 
+    fn page_debloat_apps(&mut self, ui: &mut egui::Ui, data: &EngineData) {
+        self.page_header(
+            ui,
+            data,
+            "Debloat Apps",
+            "Remove preinstalled Microsoft and third-party apps for the current user or all users.",
+        );
+        card(ui, |ui| {
+            ui.label(
+                RichText::new(
+                    "App removal is destructive: unlike System Tweaks, removed Appx packages are not restored by Revert. Reinstall removed apps from Microsoft Store if needed. Some packages are built into Windows or require elevation; failures are reported in Activity.",
+                )
+                .color(AMBER)
+                .size(11.0),
+            );
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.app_search)
+                        .hint_text("Search apps...")
+                        .desired_width(240.0),
+                );
+                if ui.button("SELECT SAFE APPS").clicked() {
+                    for app in debloat_apps::apps() {
+                        if app.recommendation == "safe" {
+                            self.app_selection.insert(app.id.to_string());
+                        }
+                    }
+                }
+                if ui.button("SELECT RECOMMENDED").clicked() {
+                    for app in debloat_apps::apps() {
+                        if app.selected_by_default {
+                            self.app_selection.insert(app.id.to_string());
+                        }
+                    }
+                }
+                if ui.button("SELECT SAFE + OPTIONAL").clicked() {
+                    for app in debloat_apps::apps() {
+                        self.app_selection.insert(app.id.to_string());
+                    }
+                }
+                if ui.button("CLEAR SELECTION").clicked() {
+                    self.app_selection.clear();
+                }
+                ui.checkbox(
+                    &mut self.app_all_users,
+                    RichText::new("Remove for all users (administrator)")
+                        .color(TEXT)
+                        .size(11.0),
+                );
+                if ui.button("REMOVE SELECTED APPS").clicked() {
+                    let ids: Vec<String> = debloat_apps::apps()
+                        .iter()
+                        .filter(|app| self.app_selection.contains(app.id))
+                        .map(|app| app.id.to_string())
+                        .collect();
+                    if ids.is_empty() {
+                        self.toast("Select at least one app to remove.", AMBER);
+                    } else {
+                        self.engine.send(EngineCommand::RemoveDebloatApps {
+                            ids,
+                            all_users: self.app_all_users,
+                        });
+                        self.toast(
+                            "Removing selected apps through Windows PowerShell Appx…",
+                            CYAN,
+                        );
+                    }
+                }
+            });
+            if self.app_all_users && !data.elevated {
+                ui.label(
+                    RichText::new(
+                        "All-user removal requires an elevated instance. Without elevation, packages remain installed and the failure is reported.",
+                    )
+                    .color(AMBER)
+                    .size(10.5),
+                );
+            }
+            ui.label(
+                RichText::new(format!(
+                    "{} removable apps in the catalogue · {} selected. SAFE apps are generally safe to remove; OPTIONAL apps may change bundled Windows features.",
+                    debloat_apps::apps().len(),
+                    self.app_selection.len()
+                ))
+                .color(MUTED)
+                .size(10.5),
+            );
+        });
+
+        ui.add_space(8.0);
+        let needle = self.app_search.trim().to_ascii_lowercase();
+        let filtered: Vec<&crate::debloat_apps_data::DebloatApp> = debloat_apps::apps()
+            .iter()
+            .filter(|app| {
+                needle.is_empty()
+                    || app.name.to_ascii_lowercase().contains(&needle)
+                    || app.id.to_ascii_lowercase().contains(&needle)
+                    || app.description.to_ascii_lowercase().contains(&needle)
+            })
+            .collect();
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if filtered.is_empty() {
+                    ui.label(
+                        RichText::new("No apps match this search.")
+                            .color(MUTED)
+                            .size(12.0),
+                    );
+                    return;
+                }
+                ui.columns(2, |cols| {
+                    for (index, app) in filtered.iter().enumerate() {
+                        let col = &mut cols[index % 2];
+                        let mut checked = self.app_selection.contains(app.id);
+                        let response = col
+                            .horizontal_wrapped(|ui| {
+                                let response = ui.checkbox(
+                                    &mut checked,
+                                    RichText::new(app.name).color(TEXT).size(11.5),
+                                );
+                                if app.recommendation == "safe" {
+                                    pill(ui, "SAFE", GREEN);
+                                } else {
+                                    pill(ui, "OPTIONAL", AMBER);
+                                }
+                                response
+                            })
+                            .inner;
+                        let name = app.name;
+                        let description = app.description;
+                        let id = app.id;
+                        let response = response.on_hover_ui(move |ui| {
+                            ui.set_max_width(360.0);
+                            ui.label(RichText::new(name).color(TEXT).strong().size(12.0));
+                            ui.label(RichText::new(id).color(DIM).size(10.0).monospace());
+                            if !description.is_empty() {
+                                ui.label(RichText::new(description).color(MUTED).size(11.0));
+                            }
+                        });
+                        if response.changed() {
+                            if checked {
+                                self.app_selection.insert(app.id.to_string());
+                            } else {
+                                self.app_selection.remove(app.id);
+                            }
+                        }
+                        col.add_space(2.0);
+                    }
+                });
+            });
+    }
+
+    fn page_system_tweaks(&mut self, ui: &mut egui::Ui, data: &EngineData) {
+        self.page_header(
+            ui,
+            data,
+            "System Tweaks",
+            "Debloat, privacy, AI, Explorer, taskbar and Windows Update controls — explicit, reversible registry changes.",
+        );
+        let build = system_tweaks::current_build();
+        if self.tweak_status_at.elapsed() >= Duration::from_secs(3) || self.tweak_status.is_empty()
+        {
+            self.tweak_status = system_tweaks::features()
+                .iter()
+                .filter(|feature| system_tweaks::supported(feature, build))
+                .map(|feature| (feature.id.to_string(), system_tweaks::is_applied(feature)))
+                .collect();
+            self.tweak_status_at = Instant::now();
+        }
+
+        let supported: Vec<&system_tweaks::TweakFeature> = system_tweaks::features()
+            .iter()
+            .filter(|feature| system_tweaks::supported(feature, build))
+            .collect();
+        let applied_count = self.tweak_status.values().filter(|value| **value).count();
+        let selected_admin = supported.iter().any(|feature| {
+            self.tweak_selection.contains(feature.id) && system_tweaks::needs_admin(feature)
+        });
+
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.tweak_search)
+                        .hint_text("Search tweaks...")
+                        .desired_width(240.0),
+                );
+                if ui.button("DETECT APPLIED").clicked() {
+                    self.tweak_status = supported
+                        .iter()
+                        .map(|feature| (feature.id.to_string(), system_tweaks::is_applied(feature)))
+                        .collect();
+                    self.tweak_status_at = Instant::now();
+                    self.tweak_selection = self
+                        .tweak_status
+                        .iter()
+                        .filter_map(|(id, applied)| applied.then_some(id.clone()))
+                        .collect();
+                    let count = self.tweak_selection.len();
+                    self.toast(format!("Detected {count} applied tweak(s)."), CYAN);
+                }
+                if ui.button("SELECT PRIVACY + AI").clicked() {
+                    for feature in &supported {
+                        if matches!(feature.category, "Privacy & Ads" | "AI" | "Browsers") {
+                            self.tweak_selection.insert(feature.id.to_string());
+                        }
+                    }
+                }
+                if ui.button("CLEAR SELECTION").clicked() {
+                    self.tweak_selection.clear();
+                }
+                if ui.button("REVERT ALL").clicked() {
+                    self.engine.send(EngineCommand::RevertAllSystemTweaks);
+                    self.toast("Reverting every saved System Tweaks value…", AMBER);
+                }
+                if ui.button("APPLY SELECTED").clicked() {
+                    let ids: Vec<String> = supported
+                        .iter()
+                        .filter(|feature| self.tweak_selection.contains(feature.id))
+                        .map(|feature| feature.id.to_string())
+                        .collect();
+                    if ids.is_empty() {
+                        self.toast("Select at least one tweak to apply.", AMBER);
+                    } else {
+                        self.engine.send(EngineCommand::ApplySystemTweaks { ids });
+                        self.toast("Applying selected System Tweaks…", CYAN);
+                    }
+                }
+                if ui.button("REVERT SELECTED").clicked() {
+                    let ids: Vec<String> = supported
+                        .iter()
+                        .filter(|feature| self.tweak_selection.contains(feature.id))
+                        .map(|feature| feature.id.to_string())
+                        .collect();
+                    if ids.is_empty() {
+                        self.toast("Select at least one tweak to revert.", AMBER);
+                    } else {
+                        self.engine.send(EngineCommand::RevertSystemTweaks { ids });
+                        self.toast("Reverting selected System Tweaks…", CYAN);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!(
+                    "{} supported tweaks · {} currently applied · {} selected. Values are snapshotted before the first change; Revert All restores the exact pre-change state.",
+                    supported.len(),
+                    applied_count,
+                    self.tweak_selection.len()
+                ))
+                .color(MUTED)
+                .size(10.5),
+            );
+            if !data.elevated && selected_admin {
+                ui.label(
+                    RichText::new(
+                        "Some selected tweaks write HKLM/HKU values. Run elevated or those values will be reported as refused.",
+                    )
+                    .color(AMBER)
+                    .size(10.5),
+                );
+            }
+            ui.label(
+                RichText::new(
+                    "These are manual System Tweaks, separate from Auto-Pilot. Some options need a restart or Explorer restart. Features are filtered to those supported by this Windows build.",
+                )
+                .color(DIM)
+                .size(10.0),
+            );
+        });
+
+        ui.add_space(8.0);
+        let needle = self.tweak_search.trim().to_ascii_lowercase();
+        let mut groups: Vec<(&'static str, Vec<&system_tweaks::TweakFeature>)> = Vec::new();
+        for (name, _) in system_tweaks::CATEGORIES {
+            let list: Vec<&system_tweaks::TweakFeature> = supported
+                .iter()
+                .copied()
+                .filter(|feature| {
+                    feature.category == *name
+                        && (needle.is_empty()
+                            || feature.label.to_ascii_lowercase().contains(&needle)
+                            || feature.tooltip.to_ascii_lowercase().contains(&needle)
+                            || feature.id.to_ascii_lowercase().contains(&needle))
+                })
+                .collect();
+            if !list.is_empty() {
+                groups.push((name, list));
+            }
+        }
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if groups.is_empty() {
+                    ui.label(
+                        RichText::new("No supported tweaks match this search.")
+                            .color(MUTED)
+                            .size(12.0),
+                    );
+                    return;
+                }
+                ui.columns(2, |cols| {
+                    for (index, (name, list)) in groups.iter().enumerate() {
+                        let col = &mut cols[index % 2];
+                        card(col, |ui| {
+                            section_title(ui, name, CYAN);
+                            for feature in list {
+                                let applied = *self.tweak_status.get(feature.id).unwrap_or(&false);
+                                let mut checked = self.tweak_selection.contains(feature.id);
+                                let response = ui
+                                    .horizontal_wrapped(|ui| {
+                                        let response = ui.checkbox(
+                                            &mut checked,
+                                            RichText::new(feature.label).color(TEXT).size(11.5),
+                                        );
+                                        if applied {
+                                            pill(ui, "APPLIED", GREEN);
+                                        }
+                                        if feature.requires_reboot {
+                                            pill(ui, "REBOOT", AMBER);
+                                        }
+                                        response
+                                    })
+                                    .inner;
+                                let label = feature.label;
+                                let tip = feature.tooltip;
+                                let admin = system_tweaks::needs_admin(feature);
+                                let response = response.on_hover_ui(move |ui| {
+                                    ui.set_max_width(360.0);
+                                    ui.label(RichText::new(label).color(TEXT).strong().size(12.0));
+                                    if !tip.is_empty() {
+                                        ui.label(RichText::new(tip).color(MUTED).size(11.0));
+                                    }
+                                    if admin {
+                                        ui.label(
+                                            RichText::new(
+                                                "Writes HKLM/HKU; administrator rights required.",
+                                            )
+                                            .color(AMBER)
+                                            .size(10.0),
+                                        );
+                                    }
+                                });
+                                if response.changed() {
+                                    if checked {
+                                        self.tweak_selection.insert(feature.id.to_string());
+                                    } else {
+                                        self.tweak_selection.remove(feature.id);
+                                    }
+                                }
+                                ui.add_space(2.0);
+                            }
+                        });
+                        col.add_space(8.0);
+                    }
+                });
+            });
+    }
+
     fn about_window(&mut self, ctx: &egui::Context) {
         if !self.show_about {
             return;
@@ -4156,8 +4546,9 @@ impl App {
                             "2. Use Elevate to Administrator when you need power-plan or other-account process coverage. The UI reports anything Windows refuses.",
                             "3. Select a process under Processes to tune priority, affinity, I/O, EcoQoS, per-app GPU preference and fullscreen optimizations.",
                             "4. Use Rules for persistent per-app scheduling overrides. Nothing is applied to a protected Windows process.",
-                            "5. Gaming Tweaks and Legacy Recovery are explicit, administrator-only opt-ins. Each has its own restore path.",
-                            "6. The tray icon keeps the governor resident. Closing with the tray available minimizes; Exit restores everything.",
+                            "5. System Tweaks and Debloat Apps provide Win11Debloat-style privacy, AI, Explorer and taskbar controls plus app removal.",
+                            "6. Gaming Tweaks and Legacy Recovery are explicit, administrator-only opt-ins. Each has its own restore path.",
+                            "7. The tray icon keeps the governor resident. Closing with the tray available minimizes; Exit restores everything.",
                         ] {
                             ui.label(RichText::new(line).color(TEXT).size(11.5));
                         }
@@ -4172,6 +4563,8 @@ impl App {
                             "• Core IQ preferred-core placement for hybrid Intel/CPPC-ranked CPUs.",
                             "• Acer Nitro V / ANV15 AC stability profile and read-only crash-evidence scanner.",
                             "• Per-app GPU preference, fullscreen optimizations, reduced motion, transparency and raw mouse input.",
+                            "• 96 System Tweaks across Privacy & Ads, AI, System, Search, Start Menu, Taskbar, Browsers, Windows Update, File Explorer, Keyboard & Mouse, Appearance, Gaming and Multitasking.",
+                            "• Debloat Apps catalogue with safe/optional recommendations and current-user or all-user Appx removal.",
                             "• Legacy Acer-tool cleanup with exact snapshots for settings this app itself changes.",
                         ] {
                             ui.label(RichText::new(line).color(TEXT).size(11.5));
@@ -4181,7 +4574,9 @@ impl App {
                         section_title(ui, "SAFETY MODEL", AMBER);
                         for line in [
                             "• Auto-Pilot changes process scheduling, timer state, power-plan overlays and Game DVR values only.",
-                            "• Auto-Pilot performs no BCD/boot edits, service disabling, telemetry killing, Defender exclusions, device interrupt hacks or temp-file cleaning.",
+                            "• Auto-Pilot performs no BCD/boot edits, service disabling, telemetry-process killing, Defender exclusions, device interrupt hacks or temp-file cleaning.",
+                            "• The manual System Tweaks page can disable telemetry, ads, AI features, notifications and related policy values; every registry value it changes is snapshotted before first write.",
+                            "• Debloat Apps removes selected Appx packages only when you press Remove; app removal is not snapshot-restored and may require Microsoft Store to reinstall.",
                             "• Laptop Guard only acts on a detected Nitro V signature and only on AC; every power setting is snapshotted.",
                             "• The separate Legacy Recovery page can explicitly apply a documented benchmark subset (BCD timers, VBS/HVCI off, TDR, HAGS, DWM, audio/NIC). It is never automatic and needs a restart for part of its changes.",
                             "• Per-user app preferences write HKCU only and keep exact prior values. No real-time priority preset is offered.",
@@ -4210,6 +4605,8 @@ impl App {
                             ("Laptop Guard", "Nitro V detection, AC stability profile and event evidence."),
                             ("Diagnosis", "Read-only Application/System/WER/minidump evidence scan."),
                             ("Responsiveness", "Reduced motion, transparency and pointer acceleration."),
+                            ("System Tweaks", "Win11Debloat-style privacy, AI, system, Explorer, taskbar and update toggles."),
+                            ("Debloat Apps", "Searchable Appx app removal with safe/optional guidance."),
                             ("Legacy Recovery", "Old-tool cleanup and the explicit benchmark subset."),
                             ("Manual", "Power, timer, startup, tray, diagnostics and safety controls."),
                             ("Activity", "Filterable session log and configuration report."),
@@ -4233,6 +4630,7 @@ impl App {
                             "• Session log: %LOCALAPPDATA%\\JA_Performance_Suite\\session.log",
                             "• Everything runs locally. The app does not upload logs, process names or hardware evidence.",
                             "• Administrator-only pages write documented HKLM/BCD values and snapshot before changing them.",
+                            "• System Tweaks and app removal use the same local-only model; no PowerShell download or remote script is executed.",
                         ] {
                             ui.label(RichText::new(line).color(MUTED).size(11.0));
                         }
@@ -4255,7 +4653,7 @@ impl App {
                         });
                         ui.label(
                             RichText::new(
-                                "Rust 2021 · eframe/egui 0.27 · direct Win32/NT FFI · Per-monitor-DPI manifest and embedded application icon.",
+                                "Rust 2021 · eframe/egui 0.27 · direct Win32/NT FFI · Per-monitor-DPI manifest and embedded application icon. System Tweaks catalogue derived in part from Win11Debloat (MIT, Raphire).",
                             )
                             .color(DIM)
                             .size(10.0),

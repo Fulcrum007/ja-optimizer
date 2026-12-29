@@ -3,7 +3,7 @@
 // ===========================================================================
 //! The resident governor: telemetry, automation, overlay cleanup and commands.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -15,12 +15,14 @@ use chrono::Local;
 use crate::appcompat;
 use crate::appearance;
 use crate::config;
+use crate::debloat_apps;
 use crate::forensics;
 use crate::input;
 use crate::laptop;
 use crate::legacy;
 use crate::model::*;
 use crate::system::{self, Monitor};
+use crate::system_tweaks;
 use crate::tweaks;
 use crate::win;
 
@@ -56,6 +58,17 @@ pub enum Command {
     },
     ResetAppCompat {
         exe_path: String,
+    },
+    ApplySystemTweaks {
+        ids: Vec<String>,
+    },
+    RevertSystemTweaks {
+        ids: Vec<String>,
+    },
+    RevertAllSystemTweaks,
+    RemoveDebloatApps {
+        ids: Vec<String>,
+        all_users: bool,
     },
     ScanEvents,
     ScanDiagnosis,
@@ -538,6 +551,40 @@ impl Runtime {
                         Err(e) => self.set_error(format!(
                             "Restoring Windows app settings for {exe_path} failed: {e}"
                         )),
+                    }
+                }
+                Ok(Command::ApplySystemTweaks { ids }) => self.apply_system_tweaks(ids),
+                Ok(Command::RevertSystemTweaks { ids }) => self.revert_system_tweaks(ids),
+                Ok(Command::RevertAllSystemTweaks) => self.revert_all_system_tweaks(),
+                Ok(Command::RemoveDebloatApps { ids, all_users }) => {
+                    let (removed, missing, errors) = debloat_apps::remove_apps(&ids, all_users);
+                    self.log(
+                        LogLevel::Good,
+                        "APP",
+                        format!(
+                            "Debloat apps: {} removed, {} not installed, {}{}.",
+                            removed,
+                            missing,
+                            if all_users {
+                                "all-user scope"
+                            } else {
+                                "current-user scope"
+                            },
+                            if errors.is_empty() {
+                                String::new()
+                            } else {
+                                format!(", {} failure(s)", errors.len())
+                            }
+                        ),
+                    );
+                    for error in &errors {
+                        self.log(LogLevel::Warn, "APP", format!("App removal: {error}"));
+                    }
+                    if !errors.is_empty() {
+                        self.set_error(format!(
+                            "App removal completed with errors: {}",
+                            errors.join("; ")
+                        ));
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -1451,6 +1498,171 @@ impl Runtime {
                 }
                 self.last_power_mode = desired;
             }
+        }
+    }
+
+    fn apply_system_tweaks(&mut self, ids: Vec<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        let build = system_tweaks::current_build();
+        let cfg = self.config();
+        let mut backup = cfg.system_tweaks_backup;
+        let mut applied = cfg.system_tweaks_applied;
+        let mut succeeded = 0usize;
+        let mut skipped = 0usize;
+        let mut errors = Vec::new();
+        for id in ids {
+            let Some(feature) = system_tweaks::feature(&id) else {
+                continue;
+            };
+            if !system_tweaks::supported(feature, build) {
+                skipped += 1;
+                continue;
+            }
+            match system_tweaks::apply_feature(feature, &mut backup) {
+                Ok(count) => {
+                    if !applied.contains(&id) {
+                        applied.push(id);
+                    }
+                    succeeded += 1;
+                    self.log(
+                        LogLevel::Info,
+                        "TWEAK",
+                        format!(
+                            "Applied \"{}\" ({} registry value(s)).",
+                            feature.label, count
+                        ),
+                    );
+                }
+                Err(e) => {
+                    if !applied.contains(&id) {
+                        applied.push(id);
+                    }
+                    errors.push(format!("{}: {e}", feature.label));
+                    self.log(
+                        LogLevel::Warn,
+                        "TWEAK",
+                        format!("Partially applied or refused \"{}\": {e}", feature.label),
+                    );
+                }
+            }
+        }
+        self.mutate_config(|c| {
+            c.system_tweaks_backup = backup;
+            c.system_tweaks_applied = applied;
+        });
+        if errors.is_empty() {
+            self.log(
+                LogLevel::Good,
+                "TWEAK",
+                format!(
+                    "System Tweaks: {} feature(s) applied, {} skipped for this Windows build. Revert All restores the saved values.",
+                    succeeded, skipped
+                ),
+            );
+        } else {
+            self.set_error(format!(
+                "System Tweaks completed with errors: {}",
+                errors.join("; ")
+            ));
+        }
+    }
+
+    fn revert_system_tweaks(&mut self, ids: Vec<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        let cfg = self.config();
+        let selected: HashSet<String> = ids.into_iter().collect();
+        let mut backup = cfg.system_tweaks_backup;
+        let mut applied = cfg.system_tweaks_applied;
+        // Features applied before this app recorded a backup need their
+        // upstream undo operations.
+        let mut without_backup = Vec::new();
+        for id in &selected {
+            let Some(feature) = system_tweaks::feature(id) else {
+                continue;
+            };
+            let had_backup = feature.ops.iter().any(|op| {
+                backup.iter().any(|entry| {
+                    entry.hive
+                        == match op.hive {
+                            crate::system_tweaks_data::Hive::Hkcu => "HKCU",
+                            crate::system_tweaks_data::Hive::Hklm => "HKLM",
+                            crate::system_tweaks_data::Hive::Hkcr => "HKCR",
+                            crate::system_tweaks_data::Hive::Hku => "HKU",
+                        }
+                        && entry.path == op.path
+                        && entry.name == op.name
+                })
+            });
+            if !had_backup && !feature.undo_ops.is_empty() {
+                without_backup.push(feature);
+            }
+        }
+        applied.retain(|id| !selected.contains(id));
+        let (restored, mut errors) = system_tweaks::restore_backups(&mut backup);
+        for feature in without_backup {
+            if let Err(e) = system_tweaks::apply_undo_ops(feature) {
+                errors.push(format!("undo {}: {e}", feature.id));
+            }
+        }
+        let build = system_tweaks::current_build();
+        for id in applied.clone() {
+            let Some(feature) = system_tweaks::feature(&id) else {
+                continue;
+            };
+            if !system_tweaks::supported(feature, build) {
+                continue;
+            }
+            if let Err(e) = system_tweaks::apply_feature(feature, &mut backup) {
+                errors.push(format!("re-apply {}: {e}", feature.id));
+            }
+        }
+        self.mutate_config(|c| {
+            c.system_tweaks_backup = backup;
+            c.system_tweaks_applied = applied;
+        });
+        if errors.is_empty() {
+            self.log(
+                LogLevel::Good,
+                "TWEAK",
+                format!(
+                    "System Tweaks reverted: {} original value(s) restored; remaining selections re-applied.",
+                    restored
+                ),
+            );
+        } else {
+            self.set_error(format!(
+                "System Tweaks revert completed with errors: {}",
+                errors.join("; ")
+            ));
+        }
+    }
+
+    fn revert_all_system_tweaks(&mut self) {
+        let cfg = self.config();
+        let mut backup = cfg.system_tweaks_backup;
+        let (restored, errors) = system_tweaks::restore_backups(&mut backup);
+        self.mutate_config(|c| {
+            c.system_tweaks_backup = backup;
+            c.system_tweaks_applied.clear();
+        });
+        if errors.is_empty() {
+            self.log(
+                LogLevel::Good,
+                "TWEAK",
+                format!(
+                    "All System Tweaks reverted: {} saved registry value(s) restored exactly.",
+                    restored
+                ),
+            );
+        } else {
+            self.set_error(format!(
+                "Revert All completed with errors: {}",
+                errors.join("; ")
+            ));
         }
     }
 
