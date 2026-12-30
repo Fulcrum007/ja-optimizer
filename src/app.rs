@@ -454,7 +454,7 @@ impl eframe::App for App {
             .frame(
                 egui::Frame::none()
                     .fill(BG)
-                    .inner_margin(egui::Margin::same(24.0)),
+                    .inner_margin(egui::Margin::same(18.0)),
             )
             .show(ctx, |ui| match self.tab {
                 Tab::Dashboard => self.page_dashboard(ui, &data),
@@ -500,15 +500,15 @@ impl App {
     fn sidebar(&mut self, ctx: &egui::Context, data: &EngineData) {
         egui::SidePanel::left("governor_nav")
             .resizable(false)
-            .exact_width(232.0)
+            .exact_width(210.0)
             .frame(
                 egui::Frame::none()
                     .fill(SIDEBAR)
-                    .inner_margin(egui::Margin::same(16.0)),
+                    .inner_margin(egui::Margin::same(12.0)),
             )
             .show(ctx, |ui| {
                 ui.style_mut().wrap = Some(true);
-                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().item_spacing = Vec2::new(8.0, 1.0);
                 ui.set_width(ui.available_width());
                 egui::ScrollArea::vertical()
                     .id_source("sidebar_scroll")
@@ -517,34 +517,34 @@ impl App {
                         ui.horizontal(|ui| {
                             egui::Frame::none()
                                 .fill(CYAN)
-                                .rounding(10.0)
-                                .inner_margin(egui::Margin::symmetric(10.0, 7.0))
+                                .rounding(9.0)
+                                .inner_margin(egui::Margin::symmetric(9.0, 6.0))
                                 .show(ui, |ui| {
-                                    ui.label(RichText::new("JA").color(CARD).strong().size(20.0));
+                                    ui.label(RichText::new("JA").color(CARD).strong().size(17.0));
                                 });
                             ui.vertical(|ui| {
                                 ui.label(
-                                    RichText::new("Performance").color(TEXT).strong().size(17.0),
+                                    RichText::new("Performance").color(TEXT).strong().size(15.0),
                                 );
-                                ui.label(RichText::new("Suite 2.0").color(MUTED).size(12.5));
+                                ui.label(RichText::new("Suite 2.0").color(MUTED).size(11.0));
                             });
                         });
-                        ui.add_space(3.0);
+                        ui.add_space(2.0);
                         ui.label(
                             RichText::new("Resident system governor")
                                 .color(DIM)
-                                .size(12.0),
+                                .size(10.5),
                         );
-                        ui.add_space(20.0);
+                        ui.add_space(14.0);
 
-                        ui.label(RichText::new("OVERVIEW").color(DIM).size(11.0).strong());
-                        ui.add_space(4.0);
+                        ui.label(RichText::new("OVERVIEW").color(DIM).size(10.0).strong());
+                        ui.add_space(2.0);
                         if nav_button(ui, "◈", "Auto-Pilot", Tab::Dashboard, self.tab).clicked() {
                             self.tab = Tab::Dashboard;
                         }
-                        ui.add_space(12.0);
-                        ui.label(RichText::new("PERFORMANCE").color(DIM).size(11.0).strong());
-                        ui.add_space(4.0);
+                        ui.add_space(9.0);
+                        ui.label(RichText::new("PERFORMANCE").color(DIM).size(10.0).strong());
+                        ui.add_space(2.0);
                         if nav_button(ui, "▤", "Processes", Tab::Processes, self.tab).clicked() {
                             self.tab = Tab::Processes;
                         }
@@ -554,9 +554,9 @@ impl App {
                         if nav_button(ui, "⚡", "Performance", Tab::Gaming, self.tab).clicked() {
                             self.tab = Tab::Gaming;
                         }
-                        ui.add_space(12.0);
-                        ui.label(RichText::new("SYSTEM").color(DIM).size(11.0).strong());
-                        ui.add_space(4.0);
+                        ui.add_space(9.0);
+                        ui.label(RichText::new("SYSTEM").color(DIM).size(10.0).strong());
+                        ui.add_space(2.0);
                         if nav_button(ui, "❖", "System Tweaks", Tab::SystemTweaks, self.tab)
                             .clicked()
                         {
@@ -574,28 +574,28 @@ impl App {
                         {
                             self.tab = Tab::Tuning;
                         }
-                        ui.add_space(12.0);
+                        ui.add_space(9.0);
                         ui.label(
                             RichText::new("HARDWARE & EVIDENCE")
                                 .color(DIM)
-                                .size(11.0)
+                                .size(10.0)
                                 .strong(),
                         );
-                        ui.add_space(4.0);
+                        ui.add_space(2.0);
                         if nav_button(ui, "▣", "Laptop Guard", Tab::Laptop, self.tab).clicked() {
                             self.tab = Tab::Laptop;
                         }
                         if nav_button(ui, "⌕", "Diagnosis", Tab::Diagnosis, self.tab).clicked() {
                             self.tab = Tab::Diagnosis;
                         }
-                        ui.add_space(12.0);
+                        ui.add_space(9.0);
                         ui.label(
                             RichText::new("RECOVERY & LOGS")
                                 .color(DIM)
-                                .size(11.0)
+                                .size(10.0)
                                 .strong(),
                         );
-                        ui.add_space(4.0);
+                        ui.add_space(2.0);
                         if nav_button(ui, "♻", "Legacy Recovery", Tab::Recovery, self.tab).clicked()
                         {
                             self.tab = Tab::Recovery;
@@ -604,17 +604,17 @@ impl App {
                             self.tab = Tab::Activity;
                         }
 
-                        ui.add_space(16.0);
+                        ui.add_space(12.0);
 
                         egui::Frame::none()
                             .fill(CARD)
                             .stroke(Stroke::new(1.0_f32, BORDER))
-                            .rounding(12.0)
-                            .inner_margin(egui::Margin::same(12.0))
+                            .rounding(10.0)
+                            .inner_margin(egui::Margin::same(10.0))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.label(
-                                    RichText::new("AUTO-PILOT").color(DIM).size(11.0).strong(),
+                                    RichText::new("AUTO-PILOT").color(DIM).size(10.0).strong(),
                                 );
                                 ui.add_space(5.0);
                                 let auto_color = auto_mode_color(&data.auto_state.mode);
@@ -623,7 +623,7 @@ impl App {
                                     ui.label(
                                         RichText::new(&data.auto_state.mode)
                                             .color(TEXT)
-                                            .size(15.0)
+                                            .size(13.0)
                                             .strong(),
                                     );
                                     if data.paused {
@@ -633,7 +633,7 @@ impl App {
                                 ui.label(
                                     RichText::new(shorten(&data.auto_state.reason, 32))
                                         .color(MUTED)
-                                        .size(12.0),
+                                        .size(10.5),
                                 );
                                 ui.add_space(6.0);
                                 ui.label(
@@ -647,19 +647,19 @@ impl App {
                                         data.active_rules
                                     ))
                                     .color(if self.tray.is_available() { GREEN } else { DIM })
-                                    .size(12.0),
+                                    .size(10.5),
                                 );
                             });
 
-                        ui.add_space(16.0);
+                        ui.add_space(12.0);
                         if !data.elevated {
                             if ui
                                 .add_sized(
-                                    [ui.available_width(), 32.0],
+                                    [ui.available_width(), 30.0],
                                     egui::Button::new(
                                         RichText::new("Elevate to Administrator")
                                             .color(CARD)
-                                            .size(12.5)
+                                            .size(11.5)
                                             .strong(),
                                     )
                                     .fill(CYAN)
@@ -678,11 +678,11 @@ impl App {
                         };
                         if ui
                             .add_sized(
-                                [ui.available_width(), 32.0],
+                                [ui.available_width(), 30.0],
                                 egui::Button::new(
                                     RichText::new(pause_label)
                                         .color(if data.paused { GREEN } else { TEXT })
-                                        .size(12.5)
+                                        .size(11.5)
                                         .strong(),
                                 )
                                 .fill(CARD)
@@ -693,11 +693,11 @@ impl App {
                         {
                             self.engine.send(EngineCommand::SetPaused(!data.paused));
                         }
-                        ui.add_space(6.0);
+                        ui.add_space(4.0);
                         if ui
                             .add_sized(
-                                [ui.available_width(), 30.0],
-                                egui::Button::new(RichText::new("Exit").color(MUTED).size(12.5))
+                                [ui.available_width(), 28.0],
+                                egui::Button::new(RichText::new("Exit").color(MUTED).size(11.5))
                                     .fill(Color32::TRANSPARENT)
                                     .stroke(Stroke::new(1.0_f32, BORDER))
                                     .rounding(8.0),
@@ -709,9 +709,9 @@ impl App {
                         ui.add_space(4.0);
                         if ui
                             .add_sized(
-                                [ui.available_width(), 28.0],
+                                [ui.available_width(), 26.0],
                                 egui::Button::new(
-                                    RichText::new("Help & About").color(CYAN).size(12.0),
+                                    RichText::new("Help & About").color(CYAN).size(11.5),
                                 )
                                 .fill(Color32::TRANSPARENT)
                                 .stroke(Stroke::new(1.0_f32, BORDER))
@@ -729,12 +729,12 @@ impl App {
 
     fn status_bar(&mut self, ctx: &egui::Context, data: &EngineData) {
         egui::TopBottomPanel::bottom("governor_status")
-            .exact_height(31.0)
+            .exact_height(27.0)
             .frame(
                 egui::Frame::none()
                     .fill(BG)
                     .stroke(Stroke::new(1.0_f32, BORDER))
-                    .inner_margin(egui::Margin::symmetric(18.0, 5.0)),
+                    .inner_margin(egui::Margin::symmetric(14.0, 4.0)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -742,7 +742,7 @@ impl App {
                     ui.label(
                         RichText::new(if data.paused { "Paused" } else { "Live" })
                             .color(if data.paused { AMBER } else { GREEN })
-                            .size(12.5)
+                            .size(11.5)
                             .strong(),
                     );
                     ui.separator();
@@ -757,7 +757,7 @@ impl App {
                             admin_state(data).0.to_ascii_lowercase()
                         ) + &format!("  ·  up {}", fmt_uptime(data.started.elapsed())))
                         .color(MUTED)
-                        .size(12.0),
+                        .size(11.0),
                     );
 
                 });
@@ -765,9 +765,9 @@ impl App {
     }
 
     fn page_header(&self, ui: &mut egui::Ui, data: &EngineData, title: &str, subtitle: &str) {
-        ui.label(RichText::new(title).color(TEXT).strong().size(26.0));
-        ui.label(RichText::new(subtitle).color(MUTED).size(15.0));
-        ui.add_space(8.0);
+        ui.label(RichText::new(title).color(TEXT).strong().size(21.0));
+        ui.label(RichText::new(subtitle).color(MUTED).size(12.5));
+        ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             let (admin_label, admin_color) = admin_state(data);
             pill(ui, admin_label, admin_color);
@@ -785,7 +785,7 @@ impl App {
                 pill(ui, "Tray offline", AMBER);
             }
         });
-        ui.add_space(18.0);
+        ui.add_space(12.0);
     }
 
     // -----------------------------------------------------------------------
@@ -815,7 +815,7 @@ impl App {
                         ui.spacing_mut().item_spacing.x = gap;
                         for index in 0..4 {
                             ui.allocate_ui_with_layout(
-                                Vec2::new(width, 118.0),
+                                Vec2::new(width, 96.0),
                                 Layout::top_down(Align::Min),
                                 |ui| {
                                     ui.set_width(width);
@@ -989,7 +989,7 @@ impl App {
             };
             if ui
                 .add_sized(
-                    [190.0, 38.0],
+                    [170.0, 30.0],
                     egui::Button::new(
                         RichText::new(label)
                             .color(if on { CARD } else { CYAN })
@@ -1027,7 +1027,12 @@ impl App {
             let mut background = self.cfg.auto_background;
             let mut cores = self.cfg.auto_cores;
             let mut game_dvr = self.cfg.auto_game_dvr;
-            ui.columns(2, |cols| {
+            let power_desc = if data.laptop_power_active {
+                "Suspended: Laptop Guard currently owns the AC power plan."
+            } else {
+                "Switches to High performance for fullscreen apps on AC power; restores your plan afterwards."
+            };
+            ui.columns(3, |cols| {
                 auto_toggle(
                     &mut cols[0],
                     &mut focus,
@@ -1042,27 +1047,12 @@ impl App {
                     "Held while an eligible app is focused. Released when idle. Slightly higher idle power.",
                     enabled,
                 );
-            });
-            ui.add_space(3.0);
-            let power_desc = if data.laptop_power_active {
-                "Suspended: Laptop Guard currently owns the AC power plan."
-            } else {
-                "Switches to High performance for fullscreen apps on AC power; restores your plan afterwards."
-            };
-            ui.columns(2, |cols| {
                 auto_toggle(
-                    &mut cols[0],
+                    &mut cols[2],
                     &mut power,
                     "Power plan",
                     power_desc,
                     enabled && !data.laptop_power_active,
-                );
-                auto_toggle(
-                    &mut cols[1],
-                    &mut background,
-                    "Background throttle",
-                    "Only during fullscreen use, heavy background window apps get lower priority and I/O.",
-                    enabled,
                 );
             });
             ui.add_space(3.0);
@@ -1075,16 +1065,23 @@ impl App {
             } else {
                 "Uses the preferred/weak affinity split when the topology exposes it."
             };
-            ui.columns(2, |cols| {
+            ui.columns(3, |cols| {
                 auto_toggle(
                     &mut cols[0],
+                    &mut background,
+                    "Background throttle",
+                    "Only during fullscreen use, heavy background window apps get lower priority and I/O.",
+                    enabled,
+                );
+                auto_toggle(
+                    &mut cols[1],
                     &mut cores,
                     "Core IQ",
                     core_desc,
                     enabled,
                 );
                 auto_toggle(
-                    &mut cols[1],
+                    &mut cols[2],
                     &mut game_dvr,
                     "Game DVR",
                     "Stops background game recording while Auto-Pilot is on. Original registry values are restored on exit.",
@@ -1317,11 +1314,10 @@ impl App {
             .show(ui, |ui| {
                 section_title(ui, "MANUAL OVERRIDES", BLUE);
                 ui.add_space(4.0);
-                ui.columns(2, |cols| {
+                ui.columns(3, |cols| {
                     self.foreground_card(&mut cols[0], data);
-                    cols[0].add_space(8.0);
-                    self.power_card(&mut cols[0], data);
                     self.timer_card(&mut cols[1], data);
+                    self.power_card(&mut cols[2], data);
                 });
                 ui.add_space(8.0);
 
@@ -4959,30 +4955,30 @@ pub fn configure(ctx: &egui::Context) {
     }
     ctx.set_visuals(visuals);
     ctx.style_mut(|style| {
-        style.spacing.item_spacing = Vec2::new(10.0, 8.0);
-        style.spacing.button_padding = Vec2::new(12.0, 6.0);
-        style.spacing.interact_size.y = 24.0;
-        style.spacing.indent = 18.0;
-        style.visuals.window_rounding = egui::Rounding::same(14.0);
-        style.visuals.menu_rounding = egui::Rounding::same(10.0);
+        style.spacing.item_spacing = Vec2::new(8.0, 6.0);
+        style.spacing.button_padding = Vec2::new(10.0, 4.0);
+        style.spacing.interact_size.y = 21.0;
+        style.spacing.indent = 14.0;
+        style.visuals.window_rounding = egui::Rounding::same(12.0);
+        style.visuals.menu_rounding = egui::Rounding::same(8.0);
         style.text_styles.insert(
             TextStyle::Heading,
-            FontId::new(22.0, FontFamily::Proportional),
+            FontId::new(20.0, FontFamily::Proportional),
         );
         style
             .text_styles
-            .insert(TextStyle::Body, FontId::new(12.5, FontFamily::Proportional));
+            .insert(TextStyle::Body, FontId::new(12.0, FontFamily::Proportional));
         style.text_styles.insert(
             TextStyle::Button,
-            FontId::new(11.5, FontFamily::Proportional),
+            FontId::new(11.0, FontFamily::Proportional),
         );
         style.text_styles.insert(
             TextStyle::Small,
-            FontId::new(10.5, FontFamily::Proportional),
+            FontId::new(10.0, FontFamily::Proportional),
         );
         style.text_styles.insert(
             TextStyle::Monospace,
-            FontId::new(11.0, FontFamily::Monospace),
+            FontId::new(10.5, FontFamily::Monospace),
         );
     });
 }
@@ -4991,26 +4987,26 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::none()
         .fill(CARD)
         .stroke(Stroke::new(1.0_f32, BORDER))
-        .rounding(12.0)
-        .inner_margin(egui::Margin::same(16.0))
+        .rounding(10.0)
+        .inner_margin(egui::Margin::same(12.0))
         .shadow(egui::epaint::Shadow {
             offset: Vec2::new(0.0, 1.0),
-            blur: 4.0,
+            blur: 3.0,
             spread: 0.0,
-            color: Color32::from_black_alpha(10),
+            color: Color32::from_black_alpha(8),
         })
         .show(ui, |ui| {
             // Leave a real gutter between adjacent cards. egui's column
             // allocator can overlap by one item-spacing unit when children
             // claim the full column width.
-            ui.set_width((ui.available_width() - 12.0).max(0.0));
+            ui.set_width((ui.available_width() - 8.0).max(0.0));
             add(ui)
         })
         .inner
 }
 
 fn section_title(ui: &mut egui::Ui, text: &str, color: Color32) {
-    ui.label(RichText::new(text).color(color).strong().size(12.0));
+    ui.label(RichText::new(text).color(color).strong().size(10.8));
 }
 
 fn nav_button(
@@ -5022,7 +5018,7 @@ fn nav_button(
 ) -> egui::Response {
     let selected = tab == current;
     let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), egui::Sense::click());
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 29.0), egui::Sense::click());
     let bg = if selected {
         SELECTED
     } else if response.hovered() {
@@ -5033,17 +5029,17 @@ fn nav_button(
     ui.painter().rect_filled(rect, 8.0, bg);
     let color = if selected { CYAN } else { TEXT };
     ui.painter().text(
-        egui::pos2(rect.left() + 14.0, rect.center().y),
+        egui::pos2(rect.left() + 11.0, rect.center().y),
         Align2::LEFT_CENTER,
         glyph,
-        FontId::new(13.0, FontFamily::Proportional),
+        FontId::new(12.0, FontFamily::Proportional),
         color,
     );
     ui.painter().text(
-        egui::pos2(rect.left() + 40.0, rect.center().y),
+        egui::pos2(rect.left() + 32.0, rect.center().y),
         Align2::LEFT_CENTER,
         text,
-        FontId::new(11.5, FontFamily::Proportional),
+        FontId::new(11.0, FontFamily::Proportional),
         color,
     );
     response
@@ -5053,10 +5049,10 @@ fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
     let bg = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 20);
     egui::Frame::none()
         .fill(bg)
-        .rounding(10.0)
-        .inner_margin(egui::Margin::symmetric(9.0, 3.0))
+        .rounding(8.0)
+        .inner_margin(egui::Margin::symmetric(7.0, 2.0))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).color(color).size(12.0).strong());
+            ui.label(RichText::new(text).color(color).size(10.5).strong());
         });
 }
 
@@ -5137,25 +5133,25 @@ fn stat_card(
     color: Color32,
 ) {
     card(ui, |ui| {
-        ui.label(RichText::new(label).color(MUTED).size(12.0).strong());
-        ui.add_space(4.0);
-        ui.label(RichText::new(value).color(TEXT).strong().size(30.0));
-        ui.label(RichText::new(subtitle).color(DIM).size(12.5));
-        ui.add_space(8.0);
+        ui.label(RichText::new(label).color(MUTED).size(10.5).strong());
+        ui.add_space(2.0);
+        ui.label(RichText::new(value).color(TEXT).strong().size(24.0));
+        ui.label(RichText::new(subtitle).color(DIM).size(10.5));
+        ui.add_space(5.0);
         meter(ui, pct, color);
     });
 }
 
 fn meter(ui: &mut egui::Ui, pct: f32, color: Color32) {
     let (rect, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 5.0), egui::Sense::hover());
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 4.0), egui::Sense::hover());
     ui.painter()
-        .rect_filled(rect, 2.5, Color32::from_rgb(233, 235, 240));
+        .rect_filled(rect, 2.0, Color32::from_rgb(233, 235, 240));
     let width = rect.width() * (pct.clamp(0.0, 100.0) / 100.0);
     if width > 0.5 {
         ui.painter().rect_filled(
             egui::Rect::from_min_size(rect.min, Vec2::new(width, rect.height())),
-            2.5,
+            2.0,
             color,
         );
     }
