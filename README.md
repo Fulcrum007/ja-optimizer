@@ -151,9 +151,12 @@ Run normally for per-user automation. Elevate when you need to tune other users'
 processes, change the active power plan, or apply the administrator-only tweaks. The
 UI shows exactly which actions were applied and which were refused.
 
-If `config.json` cannot be parsed, the app preserves a copy as
-`config.json.invalid-<timestamp>` and disables saving for that session instead of
-overwriting the unreadable file with defaults.
+Config writes are atomic, flushed before replacement, and mirrored to
+`config.json.bak` as a last-known-good copy. If `config.json` cannot be parsed
+(including an all-zero/truncated file from an interrupted write), the app quarantines
+it as `config.json.invalid-<timestamp>` and recovers from `config.json.bak` when that
+copy is valid. If no valid backup exists, it starts with defaults and can save a fresh
+config; saving is disabled only when the corrupt file cannot be preserved.
 
 ## Autostart
 

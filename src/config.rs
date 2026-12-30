@@ -13,6 +13,7 @@ use winreg::RegKey;
 use crate::model::{Config, LogEntry};
 
 const APP_DIR: &str = "JA_Performance_Suite";
+const CONFIG_BACKUP_FILE: &str = "config.json.bak";
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const RUN_VALUE: &str = "JAPerformanceSuite";
 const APPROVED_RUN_KEY: &str =
@@ -84,6 +85,10 @@ pub fn config_path() -> PathBuf {
     data_dir().join("config.json")
 }
 
+fn config_backup_path(path: &Path) -> PathBuf {
+    path.with_file_name(CONFIG_BACKUP_FILE)
+}
+
 pub fn log_path() -> PathBuf {
     data_dir().join("session.log")
 }
@@ -99,43 +104,97 @@ pub fn load_config() -> (Config, Option<String>) {
     match fs::read_to_string(&path) {
         Ok(text) => match parse_config_text(&text) {
             Ok(cfg) => (cfg, None),
-            Err(e) => {
-                // Keep the unreadable file for forensic recovery and refuse to
-                // overwrite it during this session.
+            Err(e) => recover_corrupt_config(&path, &e),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if let Some(cfg) = read_config_backup(&path) {
+                (
+                    cfg,
+                    Some(format!(
+                        "config.json was missing; loaded the last known good backup {}.",
+                        config_backup_path(&path).display()
+                    )),
+                )
+            } else {
+                (Config::default(), None)
+            }
+        }
+        Err(e) => {
+            if let Some(cfg) = read_config_backup(&path) {
+                (
+                    cfg,
+                    Some(format!(
+                        "Config read failed: {e}; loaded the last known good backup {}.",
+                        config_backup_path(&path).display()
+                    )),
+                )
+            } else {
                 SAVE_BLOCKED.store(true, Ordering::SeqCst);
-                let backup = path.with_file_name(format!(
-                    "config.json.invalid-{}",
-                    chrono::Local::now().format("%Y%m%d-%H%M%S")
-                ));
-                let preserved = fs::copy(&path, &backup);
-                let note = match &preserved {
-                    Ok(_) => format!("preserved as {}", backup.display()),
-                    Err(copy_err) => format!("could not preserve a copy: {copy_err}"),
-                };
                 (
                     Config::default(),
                     Some(format!(
-                        "Config parse failed ({}): {e}; {note}. Saving is disabled until the file is repaired or removed.",
-                        path.display()
+                        "Config read failed: {e}. Saving is disabled until the file is readable."
                     )),
                 )
             }
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Config::default(), None),
-        Err(e) => {
-            SAVE_BLOCKED.store(true, Ordering::SeqCst);
-            (
-                Config::default(),
-                Some(format!(
-                    "Config read failed: {e}. Saving is disabled until the file is readable."
-                )),
-            )
         }
     }
 }
 
 fn parse_config_text(text: &str) -> Result<Config, serde_json::Error> {
     serde_json::from_str(text.trim_start_matches('\u{feff}'))
+}
+
+fn read_config_backup(path: &Path) -> Option<Config> {
+    let backup = config_backup_path(path);
+    let text = fs::read_to_string(backup).ok()?;
+    parse_config_text(&text).ok()
+}
+
+fn recover_corrupt_config(path: &Path, error: &serde_json::Error) -> (Config, Option<String>) {
+    let preserved = preserve_invalid_config(path);
+    let note = match &preserved {
+        Ok(backup) => format!("preserved as {}", backup.display()),
+        Err(err) => format!("could not preserve a copy: {err}"),
+    };
+    if let Some(cfg) = read_config_backup(path) {
+        return (
+            cfg,
+            Some(format!(
+                "Config parse failed ({}): {error}; {note}. Recovered the last known good settings from {}.",
+                path.display(),
+                config_backup_path(path).display()
+            )),
+        );
+    }
+    if preserved.is_err() {
+        // Without a preserved copy, never overwrite the unreadable file.
+        SAVE_BLOCKED.store(true, Ordering::SeqCst);
+    }
+    (
+        Config::default(),
+        Some(format!(
+            "Config parse failed ({}): {error}; {note}. Started with defaults; a fresh config will be saved on the next change.",
+            path.display()
+        )),
+    )
+}
+
+fn preserve_invalid_config(path: &Path) -> Result<PathBuf, String> {
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f");
+    let backup = path.with_file_name(format!("config.json.invalid-{stamp}"));
+    match fs::rename(path, &backup) {
+        Ok(()) => Ok(backup),
+        Err(rename_error) => match fs::copy(path, &backup) {
+            Ok(_) => {
+                let _ = fs::remove_file(path);
+                Ok(backup)
+            }
+            Err(copy_error) => Err(format!(
+                "rename failed ({rename_error}); copy failed ({copy_error})"
+            )),
+        },
+    }
 }
 
 pub fn save_config(cfg: &Config) -> Result<(), String> {
@@ -147,7 +206,12 @@ pub fn save_config(cfg: &Config) -> Result<(), String> {
     ensure_data_dir()?;
     let path = config_path();
     let text = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    write_private(&path, &text).map_err(|e| format!("write {}: {e}", path.display()))
+    write_private(&path, &text).map_err(|e| format!("write {}: {e}", path.display()))?;
+    // Keep a last-known-good copy for recovery from truncation, disk errors or
+    // interrupted writes. Failure to refresh the backup is not fatal to saving
+    // the primary config.
+    let _ = write_private(&config_backup_path(&path), &text);
+    Ok(())
 }
 
 pub fn append_log(entry: &LogEntry) {
@@ -507,8 +571,22 @@ pub fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text)?;
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("config");
+    let tmp = path.with_file_name(format!("{file_name}.tmp"));
+    {
+        let mut file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&tmp)?;
+        file.write_all(text.as_bytes())?;
+        // Flush file data before the atomic rename; without this a power loss
+        // can leave a correctly sized but zero-filled config file.
+        file.sync_all()?;
+    }
     crate::win::replace_file(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         std::io::Error::other(e)
@@ -572,5 +650,50 @@ mod tests {
             serde_json::to_string(&Config::default()).unwrap()
         );
         assert!(parse_config_text(&text).is_ok());
+    }
+
+    #[test]
+    fn corrupt_config_is_quarantined_and_backup_is_recovered() {
+        let dir = std::env::temp_dir().join(format!(
+            "ja-optimizer-config-recovery-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        let backup = dir.join(CONFIG_BACKUP_FILE);
+        fs::write(&path, b"not json").unwrap();
+        let cfg = Config {
+            auto_pilot: false,
+            ..Config::default()
+        };
+        fs::write(&backup, serde_json::to_string(&cfg).unwrap()).unwrap();
+        let err = parse_config_text("not json").unwrap_err();
+        let (loaded, message) = recover_corrupt_config(&path, &err);
+        assert!(!loaded.auto_pilot);
+        assert!(message.unwrap().contains("Recovered"));
+        assert!(!path.exists());
+        assert!(fs::read_dir(&dir).unwrap().flatten().any(|entry| entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("config.json.invalid-")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zero_filled_config_does_not_disable_future_saves() {
+        let dir =
+            std::env::temp_dir().join(format!("ja-optimizer-zero-config-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        let zeros = "\0".repeat(256);
+        fs::write(&path, &zeros).unwrap();
+        let err = parse_config_text(&zeros).unwrap_err();
+        let (loaded, message) = recover_corrupt_config(&path, &err);
+        assert!(loaded.auto_pilot);
+        assert!(message.unwrap().contains("Started with defaults"));
+        assert!(!path.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
