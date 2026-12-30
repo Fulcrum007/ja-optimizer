@@ -463,11 +463,11 @@ impl eframe::App for App {
                 Tab::Responsiveness => self.page_responsiveness(ui, &data),
                 Tab::SystemTweaks => self.page_system_tweaks(ui, &data),
                 Tab::Apps => self.page_debloat_apps(ui, &data),
-                Tab::Gaming => self.page_gaming(ui, &data),
+                Tab::Gaming => self.page_performance(ui, &data),
                 Tab::Recovery => self.page_recovery(ui, &data),
                 Tab::Processes => self.page_processes(ui, &data),
                 Tab::Rules => self.page_rules(ui, &data),
-                Tab::Tuning => self.page_tuning(ui, &data),
+                Tab::Tuning => self.page_startup(ui, &data),
                 Tab::Activity => self.page_activity(ui, &data),
             });
 
@@ -537,24 +537,25 @@ impl App {
                         );
                         ui.add_space(20.0);
 
-                        ui.label(RichText::new("SYSTEM").color(DIM).size(11.0).strong());
+                        ui.label(RichText::new("OVERVIEW").color(DIM).size(11.0).strong());
                         ui.add_space(4.0);
                         if nav_button(ui, "◈", "Auto-Pilot", Tab::Dashboard, self.tab).clicked() {
                             self.tab = Tab::Dashboard;
                         }
-                        if nav_button(ui, "▣", "Laptop Guard", Tab::Laptop, self.tab).clicked() {
-                            self.tab = Tab::Laptop;
+                        ui.add_space(12.0);
+                        ui.label(RichText::new("PERFORMANCE").color(DIM).size(11.0).strong());
+                        ui.add_space(4.0);
+                        if nav_button(ui, "▤", "Processes", Tab::Processes, self.tab).clicked() {
+                            self.tab = Tab::Processes;
                         }
-                        if nav_button(ui, "⌕", "Diagnosis", Tab::Diagnosis, self.tab).clicked() {
-                            self.tab = Tab::Diagnosis;
+                        if nav_button(ui, "⌁", "Rules", Tab::Rules, self.tab).clicked() {
+                            self.tab = Tab::Rules;
                         }
-                        if nav_button(ui, "◐", "Responsiveness", Tab::Responsiveness, self.tab)
-                            .clicked()
-                        {
-                            self.tab = Tab::Responsiveness;
+                        if nav_button(ui, "⚡", "Performance", Tab::Gaming, self.tab).clicked() {
+                            self.tab = Tab::Gaming;
                         }
                         ui.add_space(12.0);
-                        ui.label(RichText::new("OPTIMIZE").color(DIM).size(11.0).strong());
+                        ui.label(RichText::new("SYSTEM").color(DIM).size(11.0).strong());
                         ui.add_space(4.0);
                         if nav_button(ui, "❖", "System Tweaks", Tab::SystemTweaks, self.tab)
                             .clicked()
@@ -564,24 +565,40 @@ impl App {
                         if nav_button(ui, "▦", "Debloat Apps", Tab::Apps, self.tab).clicked() {
                             self.tab = Tab::Apps;
                         }
-                        if nav_button(ui, "⚡", "Gaming Tweaks", Tab::Gaming, self.tab).clicked() {
-                            self.tab = Tab::Gaming;
+                        if nav_button(ui, "◐", "Visual & Input", Tab::Responsiveness, self.tab)
+                            .clicked()
+                        {
+                            self.tab = Tab::Responsiveness;
                         }
+                        if nav_button(ui, "◉", "Startup & Tray", Tab::Tuning, self.tab).clicked()
+                        {
+                            self.tab = Tab::Tuning;
+                        }
+                        ui.add_space(12.0);
+                        ui.label(
+                            RichText::new("HARDWARE & EVIDENCE")
+                                .color(DIM)
+                                .size(11.0)
+                                .strong(),
+                        );
+                        ui.add_space(4.0);
+                        if nav_button(ui, "▣", "Laptop Guard", Tab::Laptop, self.tab).clicked() {
+                            self.tab = Tab::Laptop;
+                        }
+                        if nav_button(ui, "⌕", "Diagnosis", Tab::Diagnosis, self.tab).clicked() {
+                            self.tab = Tab::Diagnosis;
+                        }
+                        ui.add_space(12.0);
+                        ui.label(
+                            RichText::new("RECOVERY & LOGS")
+                                .color(DIM)
+                                .size(11.0)
+                                .strong(),
+                        );
+                        ui.add_space(4.0);
                         if nav_button(ui, "♻", "Legacy Recovery", Tab::Recovery, self.tab).clicked()
                         {
                             self.tab = Tab::Recovery;
-                        }
-                        ui.add_space(12.0);
-                        ui.label(RichText::new("CONTROL").color(DIM).size(11.0).strong());
-                        ui.add_space(4.0);
-                        if nav_button(ui, "▤", "Processes", Tab::Processes, self.tab).clicked() {
-                            self.tab = Tab::Processes;
-                        }
-                        if nav_button(ui, "⌁", "Rules", Tab::Rules, self.tab).clicked() {
-                            self.tab = Tab::Rules;
-                        }
-                        if nav_button(ui, "◉", "Manual", Tab::Tuning, self.tab).clicked() {
-                            self.tab = Tab::Tuning;
                         }
                         if nav_button(ui, "≡", "Activity", Tab::Activity, self.tab).clicked() {
                             self.tab = Tab::Activity;
@@ -688,6 +705,21 @@ impl App {
                             .clicked()
                         {
                             self.exit_requested = true;
+                        }
+                        ui.add_space(4.0);
+                        if ui
+                            .add_sized(
+                                [ui.available_width(), 28.0],
+                                egui::Button::new(
+                                    RichText::new("Help & About").color(CYAN).size(12.0),
+                                )
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::new(1.0_f32, BORDER))
+                                .rounding(8.0),
+                            )
+                            .clicked()
+                        {
+                            self.show_about = true;
                         }
                         ui.add_space(4.0);
                         ui.label(RichText::new("v2.0.0 · win64").color(DIM).size(11.0));
@@ -936,7 +968,7 @@ impl App {
             ui.add_space(3.0);
             ui.label(
                 RichText::new(
-                    "Auto-Pilot performs no boot edits, service killing or registry cleaning. It watches the foreground app and applies reversible scheduling, timer, power, core and Game DVR decisions; the explicit Legacy Recovery page is separate.",
+                    "Auto-Pilot performs no boot edits, service killing or registry cleaning. It watches the foreground app and applies reversible scheduling, timer, power, core and Game DVR decisions; System Tweaks and Legacy Recovery are explicit manual pages.",
                 )
                 .color(MUTED)
                 .size(11.0),
@@ -1271,20 +1303,31 @@ impl App {
     // Processes
     // -----------------------------------------------------------------------
 
-    fn page_gaming(&mut self, ui: &mut egui::Ui, data: &EngineData) {
+    fn page_performance(&mut self, ui: &mut egui::Ui, data: &EngineData) {
         self.page_header(
             ui,
             data,
-            "Gaming Tweaks",
-            "Opt-in, documented Windows settings. Off by default; every value is snapshotted.",
+            "Performance",
+            "Manual scheduling, timer, power and opt-in gaming overlays. Auto-Pilot remains the recommended default.",
         );
 
         egui::ScrollArea::vertical()
+            .id_source("performance_body")
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                section_title(ui, "MANUAL OVERRIDES", BLUE);
+                ui.add_space(4.0);
+                ui.columns(2, |cols| {
+                    self.foreground_card(&mut cols[0], data);
+                    cols[0].add_space(8.0);
+                    self.power_card(&mut cols[0], data);
+                    self.timer_card(&mut cols[1], data);
+                });
+                ui.add_space(8.0);
+
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        section_title(ui, "OPT-IN PERFORMANCE PROFILE", CYAN);
+                        section_title(ui, "OPT-IN GAMING PROFILE", CYAN);
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             pill(
                                 ui,
@@ -1433,8 +1476,11 @@ impl App {
         );
 
         egui::ScrollArea::vertical()
+            .id_source("diagnosis_body")
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                self.safety_card(ui, data);
+                ui.add_space(8.0);
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
                         section_title(ui, "EVIDENCE SCAN", CYAN);
@@ -1783,16 +1829,17 @@ impl App {
         self.page_header(
             ui,
             data,
-            "Responsiveness",
-            "Reduced motion and instant menus — a visual preference, not a crash fix.",
+            "Visual & Input",
+            "Visual effects and pointer behavior with exact per-user snapshots and restore.",
         );
 
         egui::ScrollArea::vertical()
+            .id_source("visual_input_body")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        section_title(ui, "REDUCE MOTION & INSTANT MENUS", CYAN);
+                        section_title(ui, "VISUAL EFFECTS", CYAN);
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             pill(
                                 ui,
@@ -1829,24 +1876,6 @@ impl App {
                     ui.label(
                         RichText::new(&data.appearance_status)
                             .color(if data.appearance_active { GREEN } else { MUTED })
-                            .size(11.0),
-                    );
-
-                    ui.add_space(6.0);
-                    let mut precision_off = self.cfg.pointer_precision_off;
-                    if auto_toggle(
-                        ui,
-                        &mut precision_off,
-                        "Disable Enhance Pointer Precision (raw mouse input)",
-                        "HKCU only; MouseSpeed, MouseThreshold1 and MouseThreshold2 are snapshotted exactly and applied live. This is a pointer-preference change, not a crash fix.",
-                        true,
-                    ) {
-                        self.update_cfg(|c| c.pointer_precision_off = precision_off);
-                        self.engine.send(EngineCommand::Refresh);
-                    }
-                    ui.label(
-                        RichText::new(&data.mouse_status)
-                            .color(if data.mouse_active { GREEN } else { MUTED })
                             .size(11.0),
                     );
 
@@ -1910,10 +1939,50 @@ impl App {
                             if saved { CYAN } else { AMBER },
                         );
                         }
-                        if ui.button(RichText::new("OPEN LAPTOP GUARD").size(11.0)).clicked() {
-                            self.tab = Tab::Laptop;
-                        }
                     });
+                });
+
+                ui.add_space(8.0);
+                card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        section_title(ui, "POINTER & INPUT", GREEN);
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            pill(
+                                ui,
+                                if data.mouse_active {
+                                    "RAW INPUT ACTIVE"
+                                } else {
+                                    "WINDOWS DEFAULT"
+                                },
+                                if data.mouse_active { GREEN } else { MUTED },
+                            );
+                        });
+                    });
+                    ui.label(
+                        RichText::new(
+                            "Enhance Pointer Precision is Windows mouse acceleration. Disabling it gives consistent raw movement for games and precision work.",
+                        )
+                        .color(MUTED)
+                        .size(11.0),
+                    );
+                    ui.add_space(5.0);
+                    let mut precision_off = self.cfg.pointer_precision_off;
+                    if auto_toggle(
+                        ui,
+                        &mut precision_off,
+                        "Disable Enhance Pointer Precision",
+                        "HKCU only; MouseSpeed, MouseThreshold1 and MouseThreshold2 are snapshotted exactly and applied live through SystemParametersInfo.",
+                        true,
+                    ) {
+                        self.update_cfg(|c| c.pointer_precision_off = precision_off);
+                        self.engine.send(EngineCommand::Refresh);
+                    }
+                    ui.add_space(3.0);
+                    ui.label(
+                        RichText::new(&data.mouse_status)
+                            .color(if data.mouse_active { GREEN } else { MUTED })
+                            .size(11.0),
+                    );
                 });
 
                 ui.add_space(8.0);
@@ -3433,33 +3502,42 @@ impl App {
     // Tuning
     // -----------------------------------------------------------------------
 
-    fn page_tuning(&mut self, ui: &mut egui::Ui, data: &EngineData) {
+    fn page_startup(&mut self, ui: &mut egui::Ui, data: &EngineData) {
         self.page_header(
             ui,
             data,
-            "Manual & Diagnostics",
-            "Advanced overrides and residency controls. Auto-Pilot is recommended for normal use.",
+            "Startup & Tray",
+            "Autostart, hidden launch, close-to-tray and session residency behavior.",
         );
         egui::ScrollArea::vertical()
+            .id_source("startup_body")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.columns(2, |cols| {
-                    self.foreground_card(&mut cols[0], data);
-                    cols[0].add_space(8.0);
-                    self.timer_card(&mut cols[0], data);
-                    self.power_card(&mut cols[1], data);
-                    cols[1].add_space(8.0);
-                    self.residency_card(&mut cols[1], data);
-                });
-                ui.add_space(8.0);
-                self.safety_card(ui, data);
+                self.residency_card(ui, data);
                 ui.add_space(12.0);
             });
     }
 
     fn foreground_card(&mut self, ui: &mut egui::Ui, data: &EngineData) {
         card(ui, |ui| {
-            section_title(ui, "FOCUS POLICY", BLUE);
+            ui.horizontal(|ui| {
+                section_title(ui, "FOCUS POLICY", BLUE);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    pill(
+                        ui,
+                        if data.auto_state.enabled {
+                            "AUTO-PILOT ACTIVE"
+                        } else {
+                            "AUTO-PILOT OFF"
+                        },
+                        if data.auto_state.enabled {
+                            GREEN
+                        } else {
+                            AMBER
+                        },
+                    );
+                });
+            });
             ui.add_space(4.0);
             ui.label(
                 RichText::new(
@@ -3508,18 +3586,30 @@ impl App {
 
     fn timer_card(&mut self, ui: &mut egui::Ui, data: &EngineData) {
         card(ui, |ui| {
-            section_title(ui, "TIMER RESOLUTION", CYAN);
+            ui.horizontal(|ui| {
+                section_title(ui, "TIMER RESOLUTION", CYAN);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    pill(
+                        ui,
+                        if data.timer.active {
+                            "HELD"
+                        } else {
+                            "RELEASED"
+                        },
+                        if data.timer.active { GREEN } else { MUTED },
+                    );
+                });
+            });
             ui.add_space(4.0);
             let mut on = self.cfg.timer_resolution;
-            if ui
-                .checkbox(
-                    &mut on,
-                    RichText::new("Hold a 0.5 ms system timer")
-                        .color(TEXT)
-                        .size(12.0),
-                )
-                .changed()
-            {
+            if toggle_row(
+                ui,
+                &mut on,
+                "Hold a 0.5 ms system timer",
+                true,
+                "FORCED",
+                "NOT FORCED",
+            ) {
                 self.update_cfg(|c| c.timer_resolution = on);
                 self.engine.log(
                     LogLevel::Info,
@@ -3570,7 +3660,17 @@ impl App {
 
     fn power_card(&mut self, ui: &mut egui::Ui, data: &EngineData) {
         card(ui, |ui| {
-            section_title(ui, "POWER OVERLAY", AMBER);
+            ui.horizontal(|ui| {
+                section_title(ui, "POWER OVERLAY", AMBER);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let manual = self.cfg.power_mode != PowerMode::LeaveAlone;
+                    pill(
+                        ui,
+                        if manual { "MANUAL" } else { "AUTO-PILOT" },
+                        if manual { AMBER } else { CYAN },
+                    );
+                });
+            });
             ui.add_space(4.0);
             let before = self.cfg.power_mode;
             let mut mode = before;
@@ -3629,21 +3729,34 @@ impl App {
 
     fn residency_card(&mut self, ui: &mut egui::Ui, data: &EngineData) {
         card(ui, |ui| {
-            section_title(ui, "RESIDENCY", GREEN);
+            ui.horizontal(|ui| {
+                section_title(ui, "RESIDENCY", GREEN);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    pill(
+                        ui,
+                        if self.tray.is_available() {
+                            "TRAY ONLINE"
+                        } else {
+                            "TRAY OFFLINE"
+                        },
+                        if self.tray.is_available() {
+                            GREEN
+                        } else {
+                            AMBER
+                        },
+                    );
+                });
+            });
             ui.add_space(4.0);
             let mut tray_close = self.cfg.tray_on_close;
-            if ui
-                .add_enabled(
-                    self.tray.is_available(),
-                    egui::Checkbox::new(
-                        &mut tray_close,
-                        RichText::new("Hide to tray on close")
-                            .color(TEXT)
-                            .size(12.0),
-                    ),
-                )
-                .changed()
-            {
+            if toggle_row(
+                ui,
+                &mut tray_close,
+                "Hide to tray on close",
+                self.tray.is_available(),
+                "ON",
+                "OFF",
+            ) {
                 self.update_cfg(|c| c.tray_on_close = tray_close);
             }
             if !self.tray.is_available() {
@@ -3677,30 +3790,25 @@ impl App {
                 }
             }
             let mut hidden_start = self.cfg.start_hidden;
-            if ui
-                .add_enabled(
-                    self.tray.is_available(),
-                    egui::Checkbox::new(
-                        &mut hidden_start,
-                        RichText::new("Start hidden (next launch)")
-                            .color(TEXT)
-                            .size(12.0),
-                    ),
-                )
-                .changed()
-            {
+            if toggle_row(
+                ui,
+                &mut hidden_start,
+                "Start hidden (next launch)",
+                self.tray.is_available(),
+                "ON",
+                "OFF",
+            ) {
                 self.update_cfg(|c| c.start_hidden = hidden_start);
             }
             let mut keep_awake = self.cfg.keep_display_awake;
-            if ui
-                .checkbox(
-                    &mut keep_awake,
-                    RichText::new("Keep display awake during fullscreen apps (Auto-Pilot)")
-                        .color(TEXT)
-                        .size(12.0),
-                )
-                .changed()
-            {
+            if toggle_row(
+                ui,
+                &mut keep_awake,
+                "Keep display awake during fullscreen apps (Auto-Pilot)",
+                true,
+                "ON",
+                "OFF",
+            ) {
                 self.update_cfg(|c| c.keep_display_awake = keep_awake);
             }
             ui.label(
@@ -3712,13 +3820,14 @@ impl App {
             );
             let status = config::startup_status();
             let mut startup = status.effective();
-            if ui
-                .checkbox(
-                    &mut startup,
-                    RichText::new("Start with Windows").color(TEXT).size(12.0),
-                )
-                .changed()
-            {
+            if toggle_row(
+                ui,
+                &mut startup,
+                "Start with Windows",
+                true,
+                "REGISTERED",
+                "NOT REGISTERED",
+            ) {
                 let was_enabled = status.effective();
                 match config::set_start_with_windows(startup) {
                     Ok(()) => {
@@ -4270,6 +4379,7 @@ impl App {
             })
             .collect();
         egui::ScrollArea::vertical()
+            .id_source("apps_body")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if filtered.is_empty() {
@@ -4280,45 +4390,70 @@ impl App {
                     );
                     return;
                 }
-                ui.columns(2, |cols| {
-                    for (index, app) in filtered.iter().enumerate() {
-                        let col = &mut cols[index % 2];
-                        let mut checked = self.app_selection.contains(app.id);
-                        let response = col
-                            .horizontal_wrapped(|ui| {
-                                let response = ui.checkbox(
-                                    &mut checked,
-                                    RichText::new(app.name).color(TEXT).size(11.5),
-                                );
-                                if app.recommendation == "safe" {
-                                    pill(ui, "SAFE", GREEN);
-                                } else {
-                                    pill(ui, "OPTIONAL", AMBER);
+                let safe: Vec<&crate::debloat_apps_data::DebloatApp> = filtered
+                    .iter()
+                    .copied()
+                    .filter(|app| app.recommendation == "safe")
+                    .collect();
+                let optional: Vec<&crate::debloat_apps_data::DebloatApp> = filtered
+                    .iter()
+                    .copied()
+                    .filter(|app| app.recommendation != "safe")
+                    .collect();
+                for (title, color, group) in [
+                    ("SAFE TO REMOVE", GREEN, safe),
+                    ("OPTIONAL — MAY CHANGE BUNDLED FEATURES", AMBER, optional),
+                ] {
+                    if group.is_empty() {
+                        continue;
+                    }
+                    card(ui, |ui| {
+                        section_title(ui, title, color);
+                        ui.add_space(3.0);
+                        ui.columns(2, |cols| {
+                            for (index, app) in group.iter().enumerate() {
+                                let col = &mut cols[index % 2];
+                                let mut checked = self.app_selection.contains(app.id);
+                                let response = col
+                                    .horizontal_wrapped(|ui| {
+                                        let response = ui.checkbox(
+                                            &mut checked,
+                                            RichText::new(app.name).color(TEXT).size(11.5),
+                                        );
+                                        pill(
+                                            ui,
+                                            if checked { "SELECTED" } else { "NOT SELECTED" },
+                                            if checked { CYAN } else { DIM },
+                                        );
+                                        response
+                                    })
+                                    .inner;
+                                let name = app.name;
+                                let description = app.description;
+                                let id = app.id;
+                                let response = response.on_hover_ui(move |ui| {
+                                    ui.set_max_width(360.0);
+                                    ui.label(RichText::new(name).color(TEXT).strong().size(12.0));
+                                    ui.label(RichText::new(id).color(DIM).size(10.0).monospace());
+                                    if !description.is_empty() {
+                                        ui.label(
+                                            RichText::new(description).color(MUTED).size(11.0),
+                                        );
+                                    }
+                                });
+                                if response.changed() {
+                                    if checked {
+                                        self.app_selection.insert(app.id.to_string());
+                                    } else {
+                                        self.app_selection.remove(app.id);
+                                    }
                                 }
-                                response
-                            })
-                            .inner;
-                        let name = app.name;
-                        let description = app.description;
-                        let id = app.id;
-                        let response = response.on_hover_ui(move |ui| {
-                            ui.set_max_width(360.0);
-                            ui.label(RichText::new(name).color(TEXT).strong().size(12.0));
-                            ui.label(RichText::new(id).color(DIM).size(10.0).monospace());
-                            if !description.is_empty() {
-                                ui.label(RichText::new(description).color(MUTED).size(11.0));
+                                col.add_space(2.0);
                             }
                         });
-                        if response.changed() {
-                            if checked {
-                                self.app_selection.insert(app.id.to_string());
-                            } else {
-                                self.app_selection.remove(app.id);
-                            }
-                        }
-                        col.add_space(2.0);
-                    }
-                });
+                    });
+                    ui.add_space(8.0);
+                }
             });
     }
 
@@ -4370,7 +4505,7 @@ impl App {
                     let count = self.tweak_selection.len();
                     self.toast(format!("Detected {count} applied tweak(s)."), CYAN);
                 }
-                if ui.button("SELECT PRIVACY + AI").clicked() {
+                if ui.button("SELECT PRIVACY + AI + BROWSERS").clicked() {
                     for feature in &supported {
                         if matches!(feature.category, "Privacy & Ads" | "AI" | "Browsers") {
                             self.tweak_selection.insert(feature.id.to_string());
@@ -4474,7 +4609,22 @@ impl App {
                     for (index, (name, list)) in groups.iter().enumerate() {
                         let col = &mut cols[index % 2];
                         card(col, |ui| {
-                            section_title(ui, name, CYAN);
+                            let applied_in_group = list
+                                .iter()
+                                .filter(|feature| {
+                                    *self.tweak_status.get(feature.id).unwrap_or(&false)
+                                })
+                                .count();
+                            ui.horizontal(|ui| {
+                                section_title(ui, name, CYAN);
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    pill(
+                                        ui,
+                                        &format!("{applied_in_group}/{} APPLIED", list.len()),
+                                        if applied_in_group > 0 { GREEN } else { DIM },
+                                    );
+                                });
+                            });
                             for feature in list {
                                 let applied = *self.tweak_status.get(feature.id).unwrap_or(&false);
                                 let mut checked = self.tweak_selection.contains(feature.id);
@@ -4486,6 +4636,8 @@ impl App {
                                         );
                                         if applied {
                                             pill(ui, "APPLIED", GREEN);
+                                        } else {
+                                            pill(ui, "NOT APPLIED", DIM);
                                         }
                                         if feature.requires_reboot {
                                             pill(ui, "REBOOT", AMBER);
@@ -4600,7 +4752,7 @@ impl App {
                             "3. Select a process under Processes to tune priority, affinity, I/O, EcoQoS, per-app GPU preference and fullscreen optimizations.",
                             "4. Use Rules for persistent per-app scheduling overrides. Nothing is applied to a protected Windows process.",
                             "5. System Tweaks and Debloat Apps provide Win11Debloat-style privacy, AI, Explorer and taskbar controls plus app removal.",
-                            "6. Gaming Tweaks and Legacy Recovery are explicit, administrator-only opt-ins. Each has its own restore path.",
+                            "6. Performance gaming tweaks and Legacy Recovery are explicit, administrator-only opt-ins. Each has its own restore path.",
                             "7. The tray icon keeps the governor resident. Closing with the tray available minimizes; Exit restores everything.",
                         ] {
                             ui.label(RichText::new(line).color(TEXT).size(11.5));
@@ -4651,17 +4803,17 @@ impl App {
                         ui.add_space(8.0);
                         section_title(ui, "PAGES AT A GLANCE", CYAN);
                         for (page, purpose) in [
-                            ("Dashboard", "Live state, Auto-Pilot mode, elevation, tray and rules."),
+                            ("Auto-Pilot", "Live state, Auto-Pilot policy, elevation, tray and rules."),
                             ("Processes", "Per-process scheduling, threads, GPU and fullscreen settings."),
                             ("Rules", "Persistent name/wildcard scheduling overrides."),
-                            ("Gaming", "Opt-in scheduler/MMCSS, HAGS and NIC low-latency snapshots."),
-                            ("Laptop Guard", "Nitro V detection, AC stability profile and event evidence."),
-                            ("Diagnosis", "Read-only Application/System/WER/minidump evidence scan."),
-                            ("Responsiveness", "Reduced motion, transparency and pointer acceleration."),
+                            ("Performance", "Manual focus/timer/power overrides plus opt-in scheduler, HAGS and NIC tweaks."),
                             ("System Tweaks", "Win11Debloat-style privacy, AI, system, Explorer, taskbar and update toggles."),
                             ("Debloat Apps", "Searchable Appx app removal with safe/optional guidance."),
+                            ("Visual & Input", "Reduced motion, transparency and pointer acceleration."),
+                            ("Startup & Tray", "Autostart, hidden launch, close-to-tray and residency behavior."),
+                            ("Laptop Guard", "Nitro V detection, AC stability profile and event evidence."),
+                            ("Diagnosis", "Read-only Application/System/WER/minidump evidence scan plus safety diagnostics."),
                             ("Legacy Recovery", "Old-tool cleanup and the explicit benchmark subset."),
-                            ("Manual", "Power, timer, startup, tray, diagnostics and safety controls."),
                             ("Activity", "Filterable session log and configuration report."),
                         ] {
                             ui.horizontal_wrapped(|ui| {
@@ -5225,6 +5377,42 @@ fn auto_focus_label(data: &EngineData) -> String {
     }
 }
 
+fn toggle_row(
+    ui: &mut egui::Ui,
+    value: &mut bool,
+    title: &str,
+    enabled: bool,
+    on_label: &str,
+    off_label: &str,
+) -> bool {
+    let mut local = *value;
+    let changed = ui
+        .horizontal(|ui| {
+            let response = ui.add_enabled(
+                enabled,
+                egui::Checkbox::new(&mut local, RichText::new(title).color(TEXT).size(12.0)),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if enabled {
+                    if local {
+                        pill(ui, on_label, GREEN);
+                    } else {
+                        pill(ui, off_label, MUTED);
+                    }
+                } else {
+                    pill(ui, "DISABLED", DIM);
+                }
+            });
+            response
+        })
+        .inner
+        .changed();
+    if changed {
+        *value = local;
+    }
+    changed
+}
+
 fn auto_toggle(
     ui: &mut egui::Ui,
     value: &mut bool,
@@ -5232,17 +5420,8 @@ fn auto_toggle(
     description: &str,
     enabled: bool,
 ) -> bool {
-    let mut local = *value;
-    let changed = ui
-        .add_enabled(
-            enabled,
-            egui::Checkbox::new(&mut local, RichText::new(title).color(TEXT).size(12.0)),
-        )
-        .changed();
+    let changed = toggle_row(ui, value, title, enabled, "ON", "OFF");
     ui.label(RichText::new(description).color(MUTED).size(10.0));
-    if changed {
-        *value = local;
-    }
     changed
 }
 

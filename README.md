@@ -81,7 +81,7 @@ contract:
   executable and optionally disable fullscreen optimizations from the process
   inspector. Both preserve unrelated directives and keep an exact restore snapshot.
 - **Display keep-awake and raw input.** Auto-Pilot can keep the display awake during
-  fullscreen apps, and the Responsiveness page can disable pointer acceleration
+fullscreen apps, and the Visual & Input page can disable pointer acceleration
   (Enhance Pointer Precision) with exact HKCU restore.
 - **Laptop Guard.** On a detected Acer Nitro V / ANV15, the app offers a reversible
   AC stability power profile and a read-only crash-evidence scanner.
@@ -109,17 +109,17 @@ manifest. It runs without installation and stores configuration under
 
 ## Screenshots
 
-| Gaming | Laptop Guard |
+| Performance | Laptop Guard |
 | --- | --- |
-| ![Gaming page](screenshot-gaming.png) | ![Laptop Guard](screenshot-laptop.png) |
+| ![Performance page](screenshot-gaming.png) | ![Laptop Guard](screenshot-laptop.png) |
 
 | Legacy Recovery | Diagnosis |
 | --- | --- |
 | ![Legacy Recovery](screenshot-recovery.png) | ![Diagnosis](screenshot-diagnosis.png) |
 
-| Responsiveness | Restricted-token view |
+| Visual & Input | Restricted-token view |
 | --- | --- |
-| ![Responsiveness](screenshot-responsiveness.png) | ![Restricted token](screenshot-small.png) |
+| ![Visual & Input](screenshot-responsiveness.png) | ![Restricted token](screenshot-small.png) |
 
 ## Installation and building
 
@@ -160,7 +160,7 @@ config; saving is disabled only when the corrupt file cannot be preserved.
 
 ## Autostart
 
-The Manual page has a single **Start with Windows** checkbox. It manages every enabled
+The **Startup & Tray** page has a single **Start with Windows** checkbox. It manages every enabled
 startup path for this executable:
 
 - It writes the current-user `Run` value (`JAPerformanceSuite`). When the app is elevated
@@ -202,7 +202,7 @@ registration, not a UAC bypass.
 
 **Explicit administrator-only features** are separate from Auto-Pilot:
 
-- **Gaming Tweaks:** scheduler/MMCSS, HAGS and NIC low-latency values. Each value is
+- **Performance gaming tweaks:** scheduler/MMCSS, HAGS and NIC low-latency values. Each value is
   snapshotted and restored.
 - **Laptop Guard AC profile:** applies only on a detected Acer Nitro V / ANV15 signature
   and only on AC power. Every changed power setting is snapshotted.
@@ -218,7 +218,7 @@ registration, not a UAC bypass.
   pre-change value or removes only the app's directive while preserving unrelated
   DirectX/compatibility directives.
 - Reduced motion, transparency effects off, and pointer acceleration off on the
-  Responsiveness page. Their exact prior HKCU values are snapshotted and restored when
+Visual & Input page. Their exact prior HKCU values are snapshotted and restored when
   disabled or on exit.
 
 The Legacy Recovery page can also reverse known writes from the old standalone tool.
@@ -239,7 +239,7 @@ these is part of Auto-Pilot.
 
 ## Feature overview
 
-### Dashboard and Auto-Pilot
+### Auto-Pilot
 
 - Live CPU, memory, commit, handle/thread and power/timer telemetry.
 - Focus mode (`FOCUS`), fullscreen mode (`GAMING`), idle and paused states.
@@ -263,15 +263,28 @@ core-affinity automation is disabled rather than applying a mask to the wrong gr
 - Persistent per-app rules with wildcard matching. Rule state is restored when a rule is
   disabled or on exit.
 
-### Gaming Tweaks
+### Performance
 
-Opt-in, snapshotted HKLM changes:
+Manual scheduling, timer and power overrides on one page:
+
+- Base foreground priority, forced 0.5 ms timer and manual power-plan overlays.
+- Snapshot/restore behavior for Auto-Pilot overlays and manual choices.
+
+Opt-in, snapshotted HKLM gaming changes:
 
 - Scheduler/MMCSS `Games` task properties.
 - Hardware-accelerated GPU scheduling (`HwSchMode`).
 - Per-interface TCP ACK/no-delay values.
 
 Changes that require a reboot or adapter restart are reported as such.
+
+### Startup & Tray
+
+- Start with Windows, including Startup folder shortcut detection and Windows Startup
+  Apps disabled-state handling.
+- Start hidden, hide to tray on close, tray retry/status and keep-display-awake during
+  fullscreen apps.
+- Explicit status labels for ON/OFF and REGISTERED/NOT REGISTERED settings.
 
 ### Laptop Guard
 
@@ -288,7 +301,7 @@ The Diagnosis page scans Application/System event logs, WER archives and minidum
 the most recent 30 days. If a source cannot be read, the result is marked incomplete
 instead of being reported as "no evidence".
 
-### Responsiveness
+### Visual & Input
 
 HKCU-only visual and input preferences with exact restore:
 
