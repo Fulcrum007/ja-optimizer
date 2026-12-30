@@ -178,6 +178,13 @@ fn restore_entry(entry: &LegacyValueBackup) -> Result<(), String> {
     }
 }
 
+/// Records the original values for every operation of one feature.
+pub fn record_originals(feature: &TweakFeature, backup: &mut Vec<LegacyValueBackup>) {
+    for op in feature.ops {
+        record_original(backup, op);
+    }
+}
+
 /// Applies one feature, recording original values before the first write.
 pub fn apply_feature(
     feature: &TweakFeature,

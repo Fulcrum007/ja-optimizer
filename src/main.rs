@@ -44,19 +44,13 @@ fn main() -> Result<(), eframe::Error> {
     // running" dialog, and an elevated relaunch may race the old instance
     // releasing its mutex. Wait for the handshake when needed, then exit
     // quietly for background launches.
-    let wait_ms = if relaunched { 10_000 } else { 0 };
+    let wait_ms = if relaunched { 30_000 } else { 0 };
     if !acquire_single_instance(wait_ms) {
-        if !(force_hidden || relaunched || startup_launch) {
+        if !(force_hidden || relaunched || startup_launch) && !activate_existing_instance() {
             show_already_running();
         }
         return Ok(());
     }
-    if relaunched {
-        // Give the old instance time to release the timer, power plan and
-        // named mutex before this elevated copy starts its own governor.
-        std::thread::sleep(Duration::from_millis(1200));
-    }
-
     let (cfg, cfg_error) = config::load_config();
     // Never mutate startup registration from a default config produced by a
     // parse/read error; a damaged config file must not remove the user's
@@ -93,7 +87,10 @@ fn main() -> Result<(), eframe::Error> {
 
     let (tx_tray, rx_tray) = sync_channel::<tray::TrayAction>(32);
     let tray = tray::spawn(tx_tray);
-    let hidden = (force_hidden || cfg.start_hidden) && tray.is_available();
+    // An elevated relaunch is an explicit user action and must remain visible.
+    // A logon launch may start hidden even if Explorer is still coming up; the
+    // UI reveals itself if the tray does not become available shortly.
+    let hidden = !relaunched && (force_hidden || cfg.start_hidden);
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -125,6 +122,9 @@ fn acquire_single_instance(wait_ms: u64) -> bool {
     let name = wide_null(INSTANCE_NAME);
     let deadline = std::time::Instant::now() + Duration::from_millis(wait_ms);
     loop {
+        // CreateMutexW only sets ERROR_ALREADY_EXISTS when it already exists;
+        // clear any stale thread-local error before checking it.
+        unsafe { SetLastError(0) };
         let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
         if handle == 0 {
             // If the guard cannot be created, do not prevent startup.
@@ -157,6 +157,23 @@ fn show_already_running() {
             MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND,
         );
     }
+}
+
+fn activate_existing_instance() -> bool {
+    let title = wide_null(WINDOW_TITLE);
+    let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+    if hwnd == 0 {
+        return false;
+    }
+    unsafe {
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        } else {
+            ShowWindow(hwnd, SW_SHOW);
+        }
+        SetForegroundWindow(hwnd);
+    }
+    true
 }
 
 pub(crate) fn release_instance() {

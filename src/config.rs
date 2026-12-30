@@ -97,7 +97,7 @@ pub fn ensure_data_dir() -> Result<PathBuf, String> {
 pub fn load_config() -> (Config, Option<String>) {
     let path = config_path();
     match fs::read_to_string(&path) {
-        Ok(text) => match serde_json::from_str::<Config>(&text) {
+        Ok(text) => match parse_config_text(&text) {
             Ok(cfg) => (cfg, None),
             Err(e) => {
                 // Keep the unreadable file for forensic recovery and refuse to
@@ -132,6 +132,10 @@ pub fn load_config() -> (Config, Option<String>) {
             )
         }
     }
+}
+
+fn parse_config_text(text: &str) -> Result<Config, serde_json::Error> {
+    serde_json::from_str(text.trim_start_matches('\u{feff}'))
 }
 
 pub fn save_config(cfg: &Config) -> Result<(), String> {
@@ -216,13 +220,14 @@ fn startup_folder() -> Option<PathBuf> {
     Some(PathBuf::from(appdata).join(STARTUP_FOLDER))
 }
 
-/// True when `bytes` contains `exe_name` as ASCII or UTF-16LE text. Shell link
-/// files store the target name in one of those encodings.
-fn bytes_reference_exe(bytes: &[u8], exe_name: &str) -> bool {
-    if exe_name.is_empty() {
+/// True when `bytes` contains the full executable path as ASCII or UTF-16LE
+/// text. Requiring the full path prevents an old Startup-folder shortcut that
+/// still points at a moved/deleted copy from being mistaken for this one.
+fn bytes_reference_path(bytes: &[u8], path: &str) -> bool {
+    if path.is_empty() {
         return false;
     }
-    let ascii = exe_name.as_bytes();
+    let ascii = path.as_bytes();
     if ascii.len() <= bytes.len()
         && bytes
             .windows(ascii.len())
@@ -231,9 +236,9 @@ fn bytes_reference_exe(bytes: &[u8], exe_name: &str) -> bool {
         return true;
     }
     for candidate in [
-        exe_name.to_string(),
-        exe_name.to_ascii_lowercase(),
-        exe_name.to_ascii_uppercase(),
+        path.to_string(),
+        path.to_ascii_lowercase(),
+        path.to_ascii_uppercase(),
     ] {
         let utf16: Vec<u8> = candidate
             .encode_utf16()
@@ -253,9 +258,9 @@ fn startup_folder_entries() -> Vec<(String, bool)> {
     let Ok(entries) = fs::read_dir(&dir) else {
         return Vec::new();
     };
-    let Some(exe_name) = std::env::current_exe()
+    let Some(exe_path) = std::env::current_exe()
         .ok()
-        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
+        .map(|p| p.to_string_lossy().to_string())
     else {
         return Vec::new();
     };
@@ -276,7 +281,7 @@ fn startup_folder_entries() -> Vec<(String, bool)> {
         let Ok(bytes) = fs::read(&path) else {
             continue;
         };
-        if !bytes_reference_exe(&bytes, &exe_name) {
+        if !bytes_reference_path(&bytes, &exe_path) {
             continue;
         }
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else {
@@ -342,10 +347,6 @@ fn invalidate_startup_cache() {
             *guard = None;
         }
     }
-}
-
-fn startup_value_exists() -> bool {
-    run_value(HKEY_CURRENT_USER).is_some() || run_value(HKEY_LOCAL_MACHINE).is_some()
 }
 
 pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
@@ -449,7 +450,14 @@ fn disable_startup() -> Result<(), String> {
     let _ = clear_approved_for_hive(HKEY_CURRENT_USER, APPROVED_RUN_KEY, &names);
     let _ = clear_approved_for_hive(HKEY_LOCAL_MACHINE, APPROVED_RUN_KEY, &names);
     if !different_account {
-        for (name, _) in startup_folder_entries() {
+        let shortcuts: Vec<String> = startup_folder_entries()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        let _ = clear_approved_for_hive(HKEY_CURRENT_USER, APPROVED_STARTUP_FOLDER_KEY, &shortcuts);
+        let _ =
+            clear_approved_for_hive(HKEY_LOCAL_MACHINE, APPROVED_STARTUP_FOLDER_KEY, &shortcuts);
+        for name in shortcuts {
             let Some(dir) = startup_folder() else {
                 break;
             };
@@ -482,10 +490,6 @@ pub fn set_startup_from_config(cfg: &Config) -> Option<String> {
             if let Err(e) = set_start_with_windows(true) {
                 return Some(format!("Could not repair startup entry: {e}"));
             }
-        }
-    } else if startup_value_exists() {
-        if let Err(e) = set_start_with_windows(false) {
-            return Some(format!("Could not remove startup entry: {e}"));
         }
     }
     None
@@ -541,14 +545,17 @@ mod tests {
 
     #[test]
     fn shortcut_target_detection_handles_ascii_and_utf16() {
-        let ascii = b"foo ja-optimizer.exe bar";
-        assert!(bytes_reference_exe(ascii, "ja-optimizer.exe"));
-        let utf16: Vec<u8> = "JA-OPTIMIZER.EXE"
+        let path = r"C:\Apps\ja-optimizer.exe";
+        let ascii = format!("foo {path} bar");
+        assert!(bytes_reference_path(ascii.as_bytes(), path));
+        let utf16: Vec<u8> = path
+            .to_ascii_uppercase()
             .encode_utf16()
             .flat_map(|u| u.to_le_bytes())
             .collect();
-        assert!(bytes_reference_exe(&utf16, "ja-optimizer.exe"));
-        assert!(!bytes_reference_exe(b"other.exe", "ja-optimizer.exe"));
+        assert!(bytes_reference_path(&utf16, path));
+        assert!(!bytes_reference_path(b"other.exe", path));
+        assert!(!bytes_reference_path(br"C:\Old\ja-optimizer.exe", path));
     }
 
     #[test]
@@ -556,5 +563,14 @@ mod tests {
         let command = startup_command().expect("current executable");
         assert!(command.starts_with('"'));
         assert!(command.ends_with("\" --startup"));
+    }
+
+    #[test]
+    fn config_parser_accepts_utf8_bom() {
+        let text = format!(
+            "\u{feff}{}",
+            serde_json::to_string(&Config::default()).unwrap()
+        );
+        assert!(parse_config_text(&text).is_ok());
     }
 }

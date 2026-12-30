@@ -481,6 +481,7 @@ extern "system" {
         dwFlags: u32,
     ) -> BOOL;
     pub fn GetLastError() -> u32;
+    pub fn SetLastError(dwErrCode: u32);
     pub fn CloseHandle(hObject: HANDLE) -> BOOL;
     pub fn CreateMutexW(
         lpMutexAttributes: *const c_void,
@@ -692,6 +693,7 @@ extern "system" {
         fWinIni: u32,
     ) -> BOOL;
     pub fn GetForegroundWindow() -> HANDLE;
+    pub fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> HANDLE;
     pub fn GetShellWindow() -> HANDLE;
     pub fn GetWindowThreadProcessId(hWnd: HANDLE, lpdwProcessId: *mut u32) -> u32;
     pub fn PostThreadMessageW(idThread: u32, Msg: u32, wParam: usize, lParam: isize) -> BOOL;

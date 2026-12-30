@@ -134,6 +134,7 @@ pub struct App {
     rule_error: Option<String>,
     toast: Option<Toast>,
     hidden: bool,
+    hidden_at: Instant,
     quitting: bool,
     shutdown_done: bool,
     exit_requested: bool,
@@ -198,6 +199,7 @@ impl App {
             rule_error: None,
             toast: None,
             hidden: start_hidden,
+            hidden_at: Instant::now(),
             quitting: false,
             shutdown_done: false,
             exit_requested: false,
@@ -212,9 +214,16 @@ impl App {
         self.engine.snapshot().clone()
     }
 
-    fn update_cfg<F: FnOnce(&mut Config)>(&mut self, f: F) {
-        self.engine.mutate_config(f);
+    fn update_cfg<F: FnOnce(&mut Config)>(&mut self, f: F) -> bool {
+        let saved = self.engine.mutate_config(f);
         self.cfg = self.engine.config();
+        if !saved {
+            self.toast(
+                "Setting applied in memory, but config.json could not be saved. See Activity/log.",
+                AMBER,
+            );
+        }
+        saved
     }
 
     fn toast(&mut self, text: impl Into<String>, color: Color32) {
@@ -225,7 +234,7 @@ impl App {
         });
     }
 
-    fn poll_tray(&mut self, ctx: &egui::Context) {
+    fn poll_tray(&mut self, ctx: &egui::Context) -> bool {
         while let Ok(action) = self.rx_tray.try_recv() {
             match action {
                 TrayAction::Show => self.show_window(ctx),
@@ -236,10 +245,11 @@ impl App {
                 TrayAction::Exit => {
                     self.quitting = true;
                     self.shutdown(ctx);
-                    return;
+                    return true;
                 }
             }
         }
+        false
     }
 
     fn show_window(&mut self, ctx: &egui::Context) {
@@ -256,6 +266,7 @@ impl App {
 
     fn hide_window(&mut self, ctx: &egui::Context) {
         self.hidden = true;
+        self.hidden_at = Instant::now();
         unsafe {
             let hwnd = tray::find_eframe_hwnd();
             if hwnd != 0 {
@@ -273,6 +284,9 @@ impl App {
         self.shutdown_done = true;
         self.engine.shutdown();
         tray::shutdown(&mut self.tray);
+        // Governor and tray are fully stopped; let a new instance start even
+        // if the window manager takes its time closing this frame.
+        crate::release_instance();
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
@@ -311,6 +325,7 @@ impl App {
                 self.quitting = true;
                 self.engine.shutdown();
                 tray::shutdown(&mut self.tray);
+                crate::release_instance();
                 self.shutdown_done = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
@@ -390,7 +405,16 @@ impl eframe::App for App {
                 egui::TextureOptions::LINEAR,
             ));
         }
-        self.poll_tray(ctx);
+        if self.poll_tray(ctx) {
+            return;
+        }
+        if self.hidden
+            && !self.tray.is_available()
+            && self.hidden_at.elapsed() >= Duration::from_secs(8)
+        {
+            // Never leave an invisible process with no tray path back.
+            self.show_window(ctx);
+        }
 
         if ctx.input(|i| i.viewport().close_requested()) {
             if self.quitting || self.shutdown_done {
@@ -1339,13 +1363,20 @@ impl App {
                             )
                             .clicked()
                         {
-                            self.update_cfg(|c| {
-                                c.gaming_scheduler = false;
-                                c.gaming_hags = false;
-                                c.gaming_nic = false;
-                            });
-                            self.engine.send(EngineCommand::Refresh);
-                            self.toast("Restoring scheduler/GPU/NIC values…", CYAN);
+                        let saved = self.update_cfg(|c| {
+                            c.gaming_scheduler = false;
+                            c.gaming_hags = false;
+                            c.gaming_nic = false;
+                        });
+                        self.engine.send(EngineCommand::Refresh);
+                        self.toast(
+                            if saved {
+                                "Restoring scheduler/GPU/NIC values…"
+                            } else {
+                                "Restore requested, but config.json could not be saved."
+                            },
+                            if saved { CYAN } else { AMBER },
+                        );
                         }
                         ui.label(
                             RichText::new(format!(
@@ -1724,7 +1755,7 @@ impl App {
     }
 
     fn apply_diagnosis(&mut self, advice: &PolicyAdvice) {
-        self.update_cfg(|cfg| {
+        let saved = self.update_cfg(|cfg| {
             cfg.auto_pilot = true;
             if advice.core_iq {
                 cfg.auto_cores = true;
@@ -1740,10 +1771,12 @@ impl App {
             cfg.laptop_power_profile = advice.laptop_guard;
         });
         self.engine.send(EngineCommand::Refresh);
-        self.toast(
-            "Applied the evidence-backed policy. No destructive registry or service change was made.",
-            GREEN,
-        );
+        if saved {
+            self.toast(
+                "Applied the evidence-backed policy. No destructive registry or service change was made.",
+                GREEN,
+            );
+        }
     }
 
     fn page_responsiveness(&mut self, ui: &mut egui::Ui, data: &EngineData) {
@@ -1866,9 +1899,16 @@ impl App {
                             )
                             .clicked()
                         {
-                            self.update_cfg(|c| c.ui_reduced_motion = false);
-                            self.engine.send(EngineCommand::Refresh);
-                            self.toast("Restoring the exact pre-profile visual settings…", CYAN);
+                        let saved = self.update_cfg(|c| c.ui_reduced_motion = false);
+                        self.engine.send(EngineCommand::Refresh);
+                        self.toast(
+                            if saved {
+                                "Restoring the exact pre-profile visual settings…"
+                            } else {
+                                "Restore requested, but config.json could not be saved."
+                            },
+                            if saved { CYAN } else { AMBER },
+                        );
                         }
                         if ui.button(RichText::new("OPEN LAPTOP GUARD").size(11.0)).clicked() {
                             self.tab = Tab::Laptop;
@@ -3679,18 +3719,31 @@ impl App {
                 )
                 .changed()
             {
+                let was_enabled = status.effective();
                 match config::set_start_with_windows(startup) {
                     Ok(()) => {
-                        self.update_cfg(|c| c.start_with_windows = startup);
+                        let saved = self.update_cfg(|c| c.start_with_windows = startup);
                         let updated = config::startup_status();
-                        self.toast(
-                            if startup {
-                                format!("Startup entry installed ({}).", updated.scope_label())
-                            } else {
-                                "Startup entry removed.".to_string()
-                            },
-                            GREEN,
-                        );
+                        if saved {
+                            self.toast(
+                                if startup {
+                                    format!("Startup entry installed ({}).", updated.scope_label())
+                                } else {
+                                    "Startup entry removed.".to_string()
+                                },
+                                GREEN,
+                            );
+                        } else {
+                            let rolled_back = config::set_start_with_windows(was_enabled).is_ok();
+                            self.toast(
+                                if rolled_back {
+                                    "Startup change rolled back because config.json could not be saved."
+                                } else {
+                                    "Startup changed, config.json could not be saved, and rollback failed."
+                                },
+                                RED,
+                            );
+                        }
                     }
                     Err(e) => self.toast(format!("Startup change failed: {e}"), RED),
                 }

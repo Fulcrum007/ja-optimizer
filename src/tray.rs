@@ -24,6 +24,7 @@ pub enum TrayAction {
 
 static TRAY_SENDER: Mutex<Option<SyncSender<TrayAction>>> = Mutex::new(None);
 static EFRAME_HWND: AtomicIsize = AtomicIsize::new(0);
+static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
 static TRAY_ONLINE: AtomicBool = AtomicBool::new(false);
 static TRAY_NID: Mutex<Option<NOTIFYICONDATAW>> = Mutex::new(None);
 static TRAY_LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
@@ -69,6 +70,7 @@ pub fn spawn(tx: SyncSender<TrayAction>) -> Tray {
         *slot = Some(tx);
     }
     let (init_tx, init_rx) = sync_channel::<isize>(1);
+    let (ready_tx, ready_rx) = sync_channel::<()>(1);
     let handle = thread::Builder::new()
         .name("JA-Tray".into())
         .spawn(move || unsafe {
@@ -111,8 +113,13 @@ pub fn spawn(tx: SyncSender<TrayAction>) -> Tray {
             if hwnd == 0 {
                 eprintln!("[tray] CreateWindowExW failed: {}", last_error_text());
                 let _ = init_tx.send(0);
+                let _ = ready_tx.send(());
                 return;
             }
+            TRAY_HWND.store(hwnd, Ordering::SeqCst);
+            // Publish the window handle before contacting the shell so the UI
+            // can always tear the tray thread down even if Explorer is slow.
+            let _ = init_tx.send(hwnd);
 
             let mut nid: NOTIFYICONDATAW = zeroed();
             nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -133,7 +140,7 @@ pub fn spawn(tx: SyncSender<TrayAction>) -> Tray {
             // the shell is still starting. The window stays alive either way.
             try_add_icon();
             SetTimer(hwnd, TRAY_TIMER_ID, TRAY_RETRY_MS, None);
-            let _ = init_tx.send(hwnd);
+            let _ = ready_tx.send(());
 
             let mut msg: MSG = zeroed();
             loop {
@@ -157,6 +164,10 @@ pub fn spawn(tx: SyncSender<TrayAction>) -> Tray {
     let hwnd = init_rx
         .recv_timeout(Duration::from_millis(2000))
         .unwrap_or(0);
+    // Give the first icon registration a short chance to finish so startup
+    // visibility reflects the real tray state. A timeout does not lose the
+    // already-published window handle.
+    let _ = ready_rx.recv_timeout(Duration::from_millis(2000));
     Tray {
         thread: handle,
         hwnd,
@@ -215,21 +226,35 @@ pub fn shutdown(tray: &mut Tray) {
     if let Ok(mut slot) = TRAY_SENDER.lock() {
         *slot = None;
     }
-    if tray.hwnd != 0 {
+    let mut hwnd = tray.hwnd;
+    if hwnd == 0 {
+        for _ in 0..10 {
+            hwnd = TRAY_HWND.load(Ordering::SeqCst);
+            if hwnd != 0 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+    if hwnd != 0 {
         unsafe {
-            let _ = PostMessageW(tray.hwnd, WM_CLOSE, 0, 0);
+            let _ = PostMessageW(hwnd, WM_CLOSE, 0, 0);
             // If the window was already destroyed, WM_CLOSE cannot reach the
             // message loop. Target the thread queue directly so shutdown cannot
             // hang on JoinHandle::join and trigger Windows' "End process".
             let mut tid = 0u32;
-            GetWindowThreadProcessId(tray.hwnd, &mut tid);
+            GetWindowThreadProcessId(hwnd, &mut tid);
             if tid != 0 {
                 let _ = PostThreadMessageW(tid, 0x0012 /* WM_QUIT */, 0, 0);
             }
         }
     }
     if let Some(handle) = tray.thread.take() {
-        let _ = handle.join();
+        // If no window was ever created there is no message loop to wake; a
+        // detached init-only thread must not hang application exit.
+        if hwnd != 0 {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -446,6 +471,9 @@ unsafe extern "system" fn tray_wnd_proc(
             0
         }
         WM_CLOSE => {
+            // Remove the notification icon while its window handle is still
+            // valid; deleting it after DestroyWindow can leave a ghost icon.
+            remove_icon();
             DestroyWindow(hwnd);
             0
         }

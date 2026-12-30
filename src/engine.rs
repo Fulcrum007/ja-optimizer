@@ -70,6 +70,7 @@ pub enum Command {
         ids: Vec<String>,
         all_users: bool,
     },
+    Shutdown,
     ScanEvents,
     ScanDiagnosis,
     RecoverLegacy,
@@ -80,7 +81,6 @@ pub struct EngineHandle {
     pub data: Arc<Mutex<EngineData>>,
     pub cfg: Arc<Mutex<Config>>,
     tx: Sender<Command>,
-    stop: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -89,13 +89,11 @@ impl EngineHandle {
         let data = Arc::new(Mutex::new(EngineData::new(system::hardware_info())));
         let cfg = Arc::new(Mutex::new(cfg));
         let (tx, rx) = channel::<Command>();
-        let stop = Arc::new(AtomicBool::new(false));
 
         let runtime = Runtime {
             data: data.clone(),
             cfg: cfg.clone(),
             rx,
-            stop: stop.clone(),
             monitor: Monitor::new(),
             foreground: None,
             fg_attempt: None,
@@ -152,7 +150,6 @@ impl EngineHandle {
             data,
             cfg,
             tx,
-            stop,
             thread: Mutex::new(Some(handle)),
         }))
     }
@@ -163,8 +160,9 @@ impl EngineHandle {
     }
 
     pub fn shutdown(&self) {
-        self.stop.store(true, Ordering::SeqCst);
-        let _ = self.tx.send(Command::Refresh);
+        // Queue a shutdown marker behind any pending commands so settings
+        // actions already clicked by the user are processed before cleanup.
+        let _ = self.tx.send(Command::Shutdown);
         if let Ok(mut slot) = self.thread.lock() {
             if let Some(thread) = slot.take() {
                 let _ = thread.join();
@@ -182,12 +180,13 @@ impl EngineHandle {
         self.cfg.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub fn mutate_config<F: FnOnce(&mut Config)>(&self, f: F) {
+    pub fn mutate_config<F: FnOnce(&mut Config)>(&self, f: F) -> bool {
         let saved = {
             let mut guard = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
             f(&mut guard);
             config::save_config(&guard)
         };
+        let ok = saved.is_ok();
         if let Err(e) = saved {
             self.log(
                 LogLevel::Error,
@@ -195,6 +194,7 @@ impl EngineHandle {
                 format!("Could not save config: {e}"),
             );
         }
+        ok
     }
 
     #[inline]
@@ -249,7 +249,6 @@ struct Runtime {
     data: Arc<Mutex<EngineData>>,
     cfg: Arc<Mutex<Config>>,
     rx: Receiver<Command>,
-    stop: Arc<AtomicBool>,
     monitor: Monitor,
     foreground: Option<ForegroundRecord>,
     fg_attempt: Option<(u32, Instant)>,
@@ -302,10 +301,6 @@ impl Runtime {
         self.bootstrap();
 
         loop {
-            if self.stop.load(Ordering::SeqCst) {
-                break;
-            }
-
             match self.rx.recv_timeout(Duration::from_millis(150)) {
                 Ok(Command::SetPaused(paused)) => self.set_paused(paused),
                 Ok(Command::Refresh) => {
@@ -587,12 +582,9 @@ impl Runtime {
                         ));
                     }
                 }
+                Ok(Command::Shutdown) => break,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            }
-
-            if self.stop.load(Ordering::SeqCst) {
-                break;
             }
 
             let now = Instant::now();
@@ -1512,6 +1504,7 @@ impl Runtime {
         let mut succeeded = 0usize;
         let mut skipped = 0usize;
         let mut errors = Vec::new();
+        let mut selected_features = Vec::new();
         for id in ids {
             let Some(feature) = system_tweaks::feature(&id) else {
                 continue;
@@ -1520,6 +1513,23 @@ impl Runtime {
                 skipped += 1;
                 continue;
             }
+            selected_features.push((id, feature));
+        }
+        // Persist the exact originals before writing any registry value so a
+        // crash during the apply pass cannot lose the Revert All snapshot.
+        for (_, feature) in &selected_features {
+            system_tweaks::record_originals(feature, &mut backup);
+        }
+        if !selected_features.is_empty()
+            && !self.mutate_config(|c| c.system_tweaks_backup = backup.clone())
+        {
+            self.set_error(
+                "System Tweaks were not applied because the restore snapshot could not be saved to config.json."
+                    .into(),
+            );
+            return;
+        }
+        for (id, feature) in selected_features {
             match system_tweaks::apply_feature(feature, &mut backup) {
                 Ok(count) => {
                     if !applied.contains(&id) {
@@ -2847,12 +2857,13 @@ impl Runtime {
         log_to(&self.data, level, target, message.into());
     }
 
-    fn mutate_config<F: FnOnce(&mut Config)>(&self, f: F) {
+    fn mutate_config<F: FnOnce(&mut Config)>(&self, f: F) -> bool {
         let saved = {
             let mut guard = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
             f(&mut guard);
             config::save_config(&guard)
         };
+        let ok = saved.is_ok();
         if let Err(e) = saved {
             self.log(
                 LogLevel::Error,
@@ -2860,6 +2871,7 @@ impl Runtime {
                 format!("Could not save config: {e}"),
             );
         }
+        ok
     }
 
     fn cleanup(&mut self) {
