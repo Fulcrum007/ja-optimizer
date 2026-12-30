@@ -4389,16 +4389,20 @@ impl App {
                                 let col = &mut cols[index % 2];
                                 let mut checked = self.app_selection.contains(app.id);
                                 let response = col
-                                    .horizontal_wrapped(|ui| {
+                                    .vertical(|ui| {
+                                        ui.style_mut().wrap = Some(true);
                                         let response = ui.checkbox(
                                             &mut checked,
                                             RichText::new(app.name).color(TEXT).size(11.5),
                                         );
-                                        pill(
-                                            ui,
-                                            if checked { "SELECTED" } else { "NOT SELECTED" },
-                                            if checked { CYAN } else { DIM },
-                                        );
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(18.0);
+                                            pill(
+                                                ui,
+                                                if checked { "SELECTED" } else { "NOT SELECTED" },
+                                                if checked { CYAN } else { DIM },
+                                            );
+                                        });
                                         response
                                     })
                                     .inner;
@@ -4603,19 +4607,23 @@ impl App {
                                 let applied = *self.tweak_status.get(feature.id).unwrap_or(&false);
                                 let mut checked = self.tweak_selection.contains(feature.id);
                                 let response = ui
-                                    .horizontal_wrapped(|ui| {
+                                    .vertical(|ui| {
+                                        ui.style_mut().wrap = Some(true);
                                         let response = ui.checkbox(
                                             &mut checked,
                                             RichText::new(feature.label).color(TEXT).size(11.5),
                                         );
-                                        if applied {
-                                            pill(ui, "APPLIED", GREEN);
-                                        } else {
-                                            pill(ui, "NOT APPLIED", DIM);
-                                        }
-                                        if feature.requires_reboot {
-                                            pill(ui, "REBOOT", AMBER);
-                                        }
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(18.0);
+                                            if applied {
+                                                pill(ui, "APPLIED", GREEN);
+                                            } else {
+                                                pill(ui, "NOT APPLIED", DIM);
+                                            }
+                                            if feature.requires_reboot {
+                                                pill(ui, "REBOOT", AMBER);
+                                            }
+                                        });
                                         response
                                     })
                                     .inner;
