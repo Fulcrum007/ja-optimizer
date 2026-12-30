@@ -808,33 +808,11 @@ impl App {
                 ui.add_space(8.0);
 
                 let m = &data.metrics;
-                if ui.available_width() >= 980.0 {
-                    let gap = 10.0;
-                    let width = (ui.available_width() - gap * 3.0) / 4.0;
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = gap;
-                        for index in 0..4 {
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(width, 96.0),
-                                Layout::top_down(Align::Min),
-                                |ui| {
-                                    ui.set_width(width);
-                                    dashboard_metric(ui, index, data);
-                                },
-                            );
-                        }
-                    });
-                } else {
-                    ui.columns(2, |cols| {
-                        dashboard_metric(&mut cols[0], 0, data);
-                        dashboard_metric(&mut cols[1], 1, data);
-                    });
-                    ui.add_space(10.0);
-                    ui.columns(2, |cols| {
-                        dashboard_metric(&mut cols[0], 2, data);
-                        dashboard_metric(&mut cols[1], 3, data);
-                    });
-                }
+                ui.columns(4, |cols| {
+                    for (index, col) in cols.iter_mut().enumerate() {
+                        dashboard_metric(col, index, data);
+                    }
+                });
 
                 ui.add_space(8.0);
                 ui.columns(2, |cols| {
@@ -5133,6 +5111,7 @@ fn stat_card(
     color: Color32,
 ) {
     card(ui, |ui| {
+        ui.set_min_height(68.0);
         ui.label(RichText::new(label).color(MUTED).size(10.5).strong());
         ui.add_space(2.0);
         ui.label(RichText::new(value).color(TEXT).strong().size(24.0));
